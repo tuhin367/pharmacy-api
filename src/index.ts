@@ -3,6 +3,7 @@ import cors from 'cors';
 import mysql from 'mysql2/promise';
 import dotenv from 'dotenv';
 import { z } from 'zod';
+import { initializeSchema } from './db/initSchema';
 
 dotenv.config();
 
@@ -18,9 +19,10 @@ const DB_NAME = process.env.DB_NAME ?? 'offline_sync_db';
 
 let isDbConnected = false;
 let dbErrorMessage: string | null = null;
+let initializedTables: string[] = [];
 
 // Database connection pool for XAMPP MySQL / MariaDB
-const pool = mysql.createPool({
+export const pool = mysql.createPool({
   host: DB_HOST,
   port: DB_PORT,
   user: DB_USER,
@@ -50,22 +52,13 @@ async function initDb() {
       await adminConn.end();
     }
 
-    // 2. Connect via pool and ensure table exists
+    // 2. Connect via pool and ensure all 16 tables exist
     const conn = await pool.getConnection();
     try {
-      await conn.query(`
-        CREATE TABLE IF NOT EXISTS items (
-          id VARCHAR(36) PRIMARY KEY,
-          title VARCHAR(255) NOT NULL,
-          notes TEXT NULL,
-          updated_at BIGINT NOT NULL,
-          deleted_at BIGINT NULL,
-          INDEX idx_items_updated_at (updated_at)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-      `);
+      initializedTables = await initializeSchema(conn);
       isDbConnected = true;
       dbErrorMessage = null;
-      console.log(`[Database] Table 'items' verified and ready.`);
+      console.log(`[Database] All 16 pharmacy tables + items table verified and ready.`);
     } finally {
       conn.release();
     }
@@ -93,17 +86,20 @@ const PullQuerySchema = z.object({
 // Root welcome / status page
 app.get('/', (req, res) => {
   res.json({
-    app: 'Sync Pharma API',
+    app: 'Pharmacy Management System API',
     status: 'online',
     database: {
       type: 'MySQL / MariaDB (XAMPP)',
       connected: isDbConnected,
       host: `${DB_HOST}:${DB_PORT}`,
       database: DB_NAME,
+      tableCount: initializedTables.length,
+      tables: initializedTables,
       error: dbErrorMessage,
     },
     endpoints: {
       health: 'GET /api/health',
+      tables: 'GET /api/tables',
       syncPush: 'POST /api/sync/push',
       syncPull: 'GET /api/sync/pull?since={timestamp}&limit={number}',
     },
@@ -123,6 +119,26 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+// List configured tables
+app.get('/api/tables', async (req, res) => {
+  if (!isDbConnected) {
+    return res.status(503).json({ error: 'Database disconnected', details: dbErrorMessage });
+  }
+
+  try {
+    const [rows] = await pool.query<mysql.RowDataPacket[]>(
+      `SELECT TABLE_NAME, TABLE_ROWS 
+       FROM information_schema.TABLES 
+       WHERE TABLE_SCHEMA = ? 
+       ORDER BY TABLE_NAME;`,
+      [DB_NAME]
+    );
+    res.json({ tables: rows });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to retrieve tables', details: (err as Error).message });
+  }
+});
+
 // PUSH: Receive offline changes from mobile SQLite and upsert into XAMPP MySQL / MariaDB
 app.post('/api/sync/push', async (req, res) => {
   const parsed = z.object({ changes: z.array(SyncItemSchema) }).safeParse(req.body);
@@ -139,8 +155,6 @@ app.post('/api/sync/push', async (req, res) => {
     await conn.beginTransaction();
 
     for (const item of parsed.data.changes) {
-      // Compatible with both MariaDB (XAMPP) and MySQL:
-      // In MariaDB, VALUES(col) is the required standard syntax.
       await conn.query(
         `INSERT INTO items (id, title, notes, updated_at, deleted_at)
          VALUES (?, ?, ?, ?, ?)
@@ -180,7 +194,6 @@ app.get('/api/sync/pull', async (req, res) => {
   const serverTimestamp = Date.now();
 
   try {
-    // Use pool.query (compatible with MariaDB and MySQL without prepared statement limitations on LIMIT)
     const [rows] = await pool.query<mysql.RowDataPacket[]>(
       `SELECT id, title, notes, updated_at AS updatedAt, deleted_at AS deletedAt
        FROM items
@@ -219,10 +232,11 @@ initDb();
 const PORT = Number(process.env.PORT) || 4000;
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`\n======================================================`);
-  console.log(`Sync Pharma Backend API Running!`);
+  console.log(`Pharmacy Management System Backend Running!`);
   console.log(`Browser URL:   http://localhost:${PORT}`);
   console.log(`Localhost IP:  http://127.0.0.1:${PORT}`);
   console.log(`Health check:  http://localhost:${PORT}/api/health`);
+  console.log(`Tables info:   http://localhost:${PORT}/api/tables`);
   console.log(`MySQL XAMPP:   ${DB_HOST}:${DB_PORT} (DB: ${DB_NAME})`);
   console.log(`======================================================\n`);
 });
