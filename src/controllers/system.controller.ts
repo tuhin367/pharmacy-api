@@ -1,0 +1,82 @@
+import { Request, Response } from 'express';
+import mysql from 'mysql2/promise';
+import { pool, testDatabaseConnection } from '../config/database';
+import { ENV } from '../config/env';
+import { medicineSearchService } from '../services/medicineSearch.service';
+
+export class SystemController {
+  /**
+   * GET /api/health
+   */
+  public async getHealth(req: Request, res: Response): Promise<void> {
+    const dbStatus = await testDatabaseConnection();
+    res.json({
+      status: dbStatus.connected ? 'healthy' : 'degraded',
+      database: dbStatus.connected ? 'connected' : 'disconnected',
+      databaseError: dbStatus.error,
+      medicineTrie: medicineSearchService.getStats(),
+      timestamp: Date.now(),
+    });
+  }
+
+  /**
+   * GET /api/tables
+   * Lists all tables and row counts in MySQL database
+   */
+  public async getTables(req: Request, res: Response): Promise<void> {
+    try {
+      const [rows] = await pool.query<mysql.RowDataPacket[]>(
+        `SELECT TABLE_NAME, TABLE_ROWS 
+         FROM information_schema.TABLES 
+         WHERE TABLE_SCHEMA = ? 
+         ORDER BY TABLE_NAME;`,
+        [ENV.DB_NAME]
+      );
+      res.json({ database: ENV.DB_NAME, tables: rows });
+    } catch (err) {
+      res.status(500).json({
+        error: 'Failed to retrieve tables',
+        details: (err as Error).message,
+      });
+    }
+  }
+
+  /**
+   * GET /
+   * Root welcome & API sitemap
+   */
+  public async getRootStatus(req: Request, res: Response): Promise<void> {
+    const dbStatus = await testDatabaseConnection();
+    res.json({
+      app: 'Pharmacy Management System API',
+      status: 'online',
+      database: {
+        type: 'MySQL / MariaDB',
+        connected: dbStatus.connected,
+        host: `${ENV.DB_HOST}:${ENV.DB_PORT}`,
+        database: ENV.DB_NAME,
+        error: dbStatus.error,
+      },
+      searchEngine: {
+        type: 'In-Memory Prefix Tree (Trie)',
+        stats: medicineSearchService.getStats(),
+      },
+      endpoints: {
+        swaggerUi: 'GET /api-docs',
+        swaggerSpec: 'GET /api-docs.json',
+        universalMedicineSearch: 'GET /api/medicines/search?q={query}&limit={number}',
+        universalSearchAlias: 'GET /api/search?q={query}&limit={number}',
+        reloadMedicineSearch: 'POST /api/medicines/search/reload',
+        healthCheck: 'GET /api/health',
+        tablesList: 'GET /api/tables',
+        syncPush: 'POST /api/sync/push',
+        syncPull: 'GET /api/sync/pull?since={timestamp}&limit={number}',
+      },
+      message: dbStatus.connected
+        ? 'Backend is online and communicating directly with MySQL!'
+        : 'Backend is running, but MySQL is unreachable. Please verify MySQL service.',
+    });
+  }
+}
+
+export const systemController = new SystemController();

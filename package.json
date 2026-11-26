@@ -2,13 +2,13 @@
   "name": "backend",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "dist/server.js",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "db:setup": "tsx src/scripts/setupDatabase.ts",
+    "dev": "tsx watch src/server.ts",
     "build": "tsc",
-    "start": "node dist/index.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node dist/server.js",
+    "db:setup": "tsx src/db/setupDatabase.ts",
+    "db:seed": "tsx src/db/seedDatabase.ts"
   },
   "keywords": [],
   "author": "",
@@ -19,12 +19,14 @@
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "mysql2": "^3.24.6",
+    "swagger-ui-express": "^5.0.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.6",
+    "@types/swagger-ui-express": "^4.1.8",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   }
