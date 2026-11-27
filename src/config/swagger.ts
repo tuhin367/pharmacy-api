@@ -20,6 +20,10 @@ export const swaggerDocument = {
       description: 'Universal medicine search powered by an in-memory Trie (Prefix Tree)',
     },
     {
+      name: 'Inventory',
+      description: 'Medicine batch stock updates, adjustments, and inventory queries',
+    },
+    {
       name: 'Sync',
       description: 'Offline mobile SQLite to MySQL delta synchronization',
     },
@@ -360,9 +364,220 @@ export const swaggerDocument = {
         },
       },
     },
+    '/api/inventory': {
+      get: {
+        tags: ['Inventory'],
+        summary: 'List medicine inventory & batch stock',
+        description:
+          'Returns batches joined with medicine, category, supplier, pharmacy, and stock quantity.',
+        parameters: [
+          {
+            in: 'query',
+            name: 'pharmacy_id',
+            required: false,
+            schema: { type: 'integer', minimum: 1 },
+            description: 'Filter by pharmacy ID',
+          },
+          {
+            in: 'query',
+            name: 'med_id',
+            required: false,
+            schema: { type: 'integer', minimum: 1 },
+            description: 'Filter by medicine ID',
+          },
+          {
+            in: 'query',
+            name: 'batch_number',
+            required: false,
+            schema: { type: 'string' },
+            description: 'Filter by exact batch number',
+          },
+          {
+            in: 'query',
+            name: 'limit',
+            required: false,
+            schema: { type: 'integer', minimum: 1, maximum: 200, default: 50 },
+          },
+        ],
+        responses: {
+          '200': {
+            description: 'Inventory list',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    total: { type: 'integer', example: 11 },
+                    inventory: {
+                      type: 'array',
+                      items: { type: 'object' },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          '400': {
+            description: 'Invalid query parameters',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/ErrorResponse' },
+              },
+            },
+          },
+        },
+      },
+    },
+    '/api/inventory/update': {
+      post: {
+        tags: ['Inventory'],
+        summary: 'Update medicine inventory stock (Add / Restock batch)',
+        description:
+          'Transactionally upserts Med_Batch, increments Stock.quantity_available, records Purchase + Purchase_Item, and logs to Audit_Log.',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/InventoryUpdateRequest' },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: 'Inventory stock updated successfully',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean', example: true },
+                    message: { type: 'string' },
+                    data: { type: 'object' },
+                  },
+                },
+              },
+            },
+          },
+          '400': {
+            description: 'Validation error or worker/pharmacy mismatch',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/ErrorResponse' },
+              },
+            },
+          },
+          '404': {
+            description: 'Medicine, supplier, pharmacy, or worker not found',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/ErrorResponse' },
+              },
+            },
+          },
+        },
+      },
+    },
+    '/api/inventory/{batchId}': {
+      patch: {
+        tags: ['Inventory'],
+        summary: 'Adjust stock quantity or batch pricing/expiry',
+        description:
+          'Adjusts Stock.quantity_available (add, deduct, or set) and optionally updates Med_Batch prices or expiry_date inside a transaction.',
+        parameters: [
+          {
+            in: 'path',
+            name: 'batchId',
+            required: true,
+            schema: { type: 'integer', minimum: 1 },
+            description: 'Med_Batch.batch_id',
+            example: 1,
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/BatchStockAdjustRequest' },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: 'Batch inventory adjusted successfully',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean', example: true },
+                    message: { type: 'string' },
+                    data: { type: 'object' },
+                  },
+                },
+              },
+            },
+          },
+          '400': {
+            description: 'Validation error or insufficient stock',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/ErrorResponse' },
+              },
+            },
+          },
+          '404': {
+            description: 'Batch not found',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/ErrorResponse' },
+              },
+            },
+          },
+        },
+      },
+    },
   },
   components: {
     schemas: {
+      InventoryUpdateRequest: {
+        type: 'object',
+        required: ['batch_number', 'quantity', 'expiry_date', 'purchase_price'],
+        properties: {
+          pharmacy_id: { type: 'integer', example: 1 },
+          worker_id: { type: 'integer', example: 1 },
+          med_id: { type: 'integer', example: 1, description: 'Provide med_id or medicine_name' },
+          medicine_name: { type: 'string', example: 'Napa', description: 'Provide medicine_name or med_id' },
+          supplier_id: { type: 'integer', example: 1, description: 'Provide supplier_id or supplier_name' },
+          supplier_name: {
+            type: 'string',
+            example: 'Beximco Distribution Ltd.',
+            description: 'Provide supplier_name or supplier_id',
+          },
+          batch_number: { type: 'string', example: 'BEX-NAPA-2024-01' },
+          quantity: { type: 'integer', minimum: 1, example: 50 },
+          expiry_date: { type: 'string', format: 'date', example: '2026-12-31' },
+          manufacturing_date: { type: 'string', format: 'date', nullable: true, example: '2024-01-10' },
+          purchase_date: { type: 'string', format: 'date-time', example: '2026-11-27' },
+          purchase_price: { type: 'number', minimum: 0, example: 1.0 },
+          selling_price: { type: 'number', minimum: 0, example: 1.5 },
+          selling_discount: { type: 'number', minimum: 0, example: 0 },
+          invoice_number: { type: 'string', nullable: true, example: 'INV-2026-001' },
+          payment_status: { type: 'string', enum: ['Paid', 'Pending', 'Partial'], default: 'Paid' },
+          notes: { type: 'string', nullable: true, example: 'Restocked by staff' },
+        },
+      },
+      BatchStockAdjustRequest: {
+        type: 'object',
+        required: ['quantity'],
+        properties: {
+          operation: { type: 'string', enum: ['add', 'deduct', 'set'], default: 'set' },
+          quantity: { type: 'integer', minimum: 0, example: 100 },
+          purchase_price: { type: 'number', minimum: 0, example: 1.0 },
+          selling_price: { type: 'number', minimum: 0, example: 1.5 },
+          expiry_date: { type: 'string', format: 'date', example: '2026-12-31' },
+          user_id: { type: 'integer', example: 5 },
+        },
+      },
       MedicineSearchResult: {
         type: 'object',
         properties: {

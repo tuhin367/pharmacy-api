@@ -18,6 +18,7 @@ SET FOREIGN_KEY_CHECKS = 0;
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `Pharmacy` (
   `pharmacy_id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+  `user_id` BIGINT NULL COMMENT 'Pharmacy owner (references User.user_id)',
   `pharmacy_name` VARCHAR(150) NOT NULL,
   `license_number` VARCHAR(100) UNIQUE NULL,
   `phone` VARCHAR(20) NOT NULL,
@@ -27,7 +28,9 @@ CREATE TABLE IF NOT EXISTS `Pharmacy` (
   `longitude` DECIMAL(10, 7) NULL,
   `status` VARCHAR(20) NOT NULL DEFAULT 'Active',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  INDEX `idx_pharmacy_status` (`status`)
+  INDEX `idx_pharmacy_user` (`user_id`),
+  INDEX `idx_pharmacy_status` (`status`),
+  CONSTRAINT `fk_pharmacy_user` FOREIGN KEY (`user_id`) REFERENCES `User` (`user_id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
@@ -106,16 +109,16 @@ CREATE TABLE IF NOT EXISTS `Customer` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
--- 7. Dealer (User Subtype)
+-- 7. Supplier (User Subtype)
 -- ---------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS `Dealer` (
-  `dealer_id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS `Supplier` (
+  `supplier_id` BIGINT AUTO_INCREMENT PRIMARY KEY,
   `user_id` BIGINT NOT NULL,
   `company_name` VARCHAR(150) NOT NULL,
   `business_address` TEXT NOT NULL,
   `trade_license` VARCHAR(100) UNIQUE NULL,
-  CONSTRAINT `uq_dealer_user` UNIQUE (`user_id`),
-  CONSTRAINT `fk_dealer_user` FOREIGN KEY (`user_id`) REFERENCES `User` (`user_id`) ON DELETE CASCADE
+  CONSTRAINT `uq_supplier_user` UNIQUE (`user_id`),
+  CONSTRAINT `fk_supplier_user` FOREIGN KEY (`user_id`) REFERENCES `User` (`user_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
@@ -125,6 +128,7 @@ CREATE TABLE IF NOT EXISTS `Med_Batch` (
   `batch_id` BIGINT AUTO_INCREMENT PRIMARY KEY,
   `pharmacy_id` BIGINT NOT NULL,
   `med_id` BIGINT NOT NULL,
+  `supplier_id` BIGINT NOT NULL,
   `batch_number` VARCHAR(100) NOT NULL,
   `manufacturing_date` DATE NULL,
   `expiry_date` DATE NOT NULL,
@@ -137,8 +141,10 @@ CREATE TABLE IF NOT EXISTS `Med_Batch` (
   INDEX `idx_batch_expiry` (`expiry_date`),
   INDEX `idx_batch_med` (`med_id`),
   INDEX `idx_batch_pharmacy` (`pharmacy_id`),
+  INDEX `idx_batch_supplier` (`supplier_id`),
   CONSTRAINT `fk_batch_pharmacy` FOREIGN KEY (`pharmacy_id`) REFERENCES `Pharmacy` (`pharmacy_id`) ON DELETE RESTRICT,
-  CONSTRAINT `fk_batch_med` FOREIGN KEY (`med_id`) REFERENCES `Meds` (`med_id`) ON DELETE RESTRICT
+  CONSTRAINT `fk_batch_med` FOREIGN KEY (`med_id`) REFERENCES `Meds` (`med_id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_batch_supplier` FOREIGN KEY (`supplier_id`) REFERENCES `Supplier` (`supplier_id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
@@ -160,7 +166,7 @@ CREATE TABLE IF NOT EXISTS `Stock` (
 CREATE TABLE IF NOT EXISTS `Purchase` (
   `purchase_id` BIGINT AUTO_INCREMENT PRIMARY KEY,
   `pharmacy_id` BIGINT NOT NULL,
-  `dealer_id` BIGINT NOT NULL,
+  `supplier_id` BIGINT NOT NULL,
   `worker_id` BIGINT NOT NULL,
   `invoice_number` VARCHAR(100) NULL,
   `purchase_date` DATETIME NOT NULL,
@@ -169,11 +175,11 @@ CREATE TABLE IF NOT EXISTS `Purchase` (
   `notes` TEXT NULL,
   CONSTRAINT `chk_purchase_total` CHECK (`total_amount` >= 0),
   INDEX `idx_purchase_pharmacy` (`pharmacy_id`),
-  INDEX `idx_purchase_dealer` (`dealer_id`),
+  INDEX `idx_purchase_supplier` (`supplier_id`),
   INDEX `idx_purchase_worker` (`worker_id`),
   INDEX `idx_purchase_date` (`purchase_date`),
   CONSTRAINT `fk_purchase_pharmacy` FOREIGN KEY (`pharmacy_id`) REFERENCES `Pharmacy` (`pharmacy_id`) ON DELETE RESTRICT,
-  CONSTRAINT `fk_purchase_dealer` FOREIGN KEY (`dealer_id`) REFERENCES `Dealer` (`dealer_id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_purchase_supplier` FOREIGN KEY (`supplier_id`) REFERENCES `Supplier` (`supplier_id`) ON DELETE RESTRICT,
   CONSTRAINT `fk_purchase_worker` FOREIGN KEY (`worker_id`) REFERENCES `Pharmacy_Worker` (`worker_id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

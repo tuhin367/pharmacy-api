@@ -7,7 +7,7 @@ export const TABLE_NAMES = [
   'User',
   'Pharmacy_Worker',
   'Customer',
-  'Dealer',
+  'Supplier',
   'Med_Batch',
   'Stock',
   'Purchase',
@@ -26,6 +26,7 @@ export const SCHEMA_STATEMENTS: { table: string; sql: string }[] = [
     sql: `
       CREATE TABLE IF NOT EXISTS \`Pharmacy\` (
         \`pharmacy_id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
+        \`user_id\` BIGINT NULL COMMENT 'Pharmacy owner (references User.user_id)',
         \`pharmacy_name\` VARCHAR(150) NOT NULL,
         \`license_number\` VARCHAR(100) UNIQUE NULL,
         \`phone\` VARCHAR(20) NOT NULL,
@@ -35,7 +36,9 @@ export const SCHEMA_STATEMENTS: { table: string; sql: string }[] = [
         \`longitude\` DECIMAL(10, 7) NULL,
         \`status\` VARCHAR(20) NOT NULL DEFAULT 'Active',
         \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        INDEX \`idx_pharmacy_status\` (\`status\`)
+        INDEX \`idx_pharmacy_user\` (\`user_id\`),
+        INDEX \`idx_pharmacy_status\` (\`status\`),
+        CONSTRAINT \`fk_pharmacy_user\` FOREIGN KEY (\`user_id\`) REFERENCES \`User\` (\`user_id\`) ON DELETE SET NULL
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
   },
@@ -120,16 +123,16 @@ export const SCHEMA_STATEMENTS: { table: string; sql: string }[] = [
     `,
   },
   {
-    table: 'Dealer',
+    table: 'Supplier',
     sql: `
-      CREATE TABLE IF NOT EXISTS \`Dealer\` (
-        \`dealer_id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
+      CREATE TABLE IF NOT EXISTS \`Supplier\` (
+        \`supplier_id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
         \`user_id\` BIGINT NOT NULL,
         \`company_name\` VARCHAR(150) NOT NULL,
         \`business_address\` TEXT NOT NULL,
         \`trade_license\` VARCHAR(100) UNIQUE NULL,
-        CONSTRAINT \`uq_dealer_user\` UNIQUE (\`user_id\`),
-        CONSTRAINT \`fk_dealer_user\` FOREIGN KEY (\`user_id\`) REFERENCES \`User\` (\`user_id\`) ON DELETE CASCADE
+        CONSTRAINT \`uq_supplier_user\` UNIQUE (\`user_id\`),
+        CONSTRAINT \`fk_supplier_user\` FOREIGN KEY (\`user_id\`) REFERENCES \`User\` (\`user_id\`) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
   },
@@ -140,6 +143,7 @@ export const SCHEMA_STATEMENTS: { table: string; sql: string }[] = [
         \`batch_id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
         \`pharmacy_id\` BIGINT NOT NULL,
         \`med_id\` BIGINT NOT NULL,
+        \`supplier_id\` BIGINT NOT NULL,
         \`batch_number\` VARCHAR(100) NOT NULL,
         \`manufacturing_date\` DATE NULL,
         \`expiry_date\` DATE NOT NULL,
@@ -152,8 +156,10 @@ export const SCHEMA_STATEMENTS: { table: string; sql: string }[] = [
         INDEX \`idx_batch_expiry\` (\`expiry_date\`),
         INDEX \`idx_batch_med\` (\`med_id\`),
         INDEX \`idx_batch_pharmacy\` (\`pharmacy_id\`),
+        INDEX \`idx_batch_supplier\` (\`supplier_id\`),
         CONSTRAINT \`fk_batch_pharmacy\` FOREIGN KEY (\`pharmacy_id\`) REFERENCES \`Pharmacy\` (\`pharmacy_id\`) ON DELETE RESTRICT,
-        CONSTRAINT \`fk_batch_med\` FOREIGN KEY (\`med_id\`) REFERENCES \`Meds\` (\`med_id\`) ON DELETE RESTRICT
+        CONSTRAINT \`fk_batch_med\` FOREIGN KEY (\`med_id\`) REFERENCES \`Meds\` (\`med_id\`) ON DELETE RESTRICT,
+        CONSTRAINT \`fk_batch_supplier\` FOREIGN KEY (\`supplier_id\`) REFERENCES \`Supplier\` (\`supplier_id\`) ON DELETE RESTRICT
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
   },
@@ -177,7 +183,7 @@ export const SCHEMA_STATEMENTS: { table: string; sql: string }[] = [
       CREATE TABLE IF NOT EXISTS \`Purchase\` (
         \`purchase_id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
         \`pharmacy_id\` BIGINT NOT NULL,
-        \`dealer_id\` BIGINT NOT NULL,
+        \`supplier_id\` BIGINT NOT NULL,
         \`worker_id\` BIGINT NOT NULL,
         \`invoice_number\` VARCHAR(100) NULL,
         \`purchase_date\` DATETIME NOT NULL,
@@ -186,11 +192,11 @@ export const SCHEMA_STATEMENTS: { table: string; sql: string }[] = [
         \`notes\` TEXT NULL,
         CONSTRAINT \`chk_purchase_total\` CHECK (\`total_amount\` >= 0),
         INDEX \`idx_purchase_pharmacy\` (\`pharmacy_id\`),
-        INDEX \`idx_purchase_dealer\` (\`dealer_id\`),
+        INDEX \`idx_purchase_supplier\` (\`supplier_id\`),
         INDEX \`idx_purchase_worker\` (\`worker_id\`),
         INDEX \`idx_purchase_date\` (\`purchase_date\`),
         CONSTRAINT \`fk_purchase_pharmacy\` FOREIGN KEY (\`pharmacy_id\`) REFERENCES \`Pharmacy\` (\`pharmacy_id\`) ON DELETE RESTRICT,
-        CONSTRAINT \`fk_purchase_dealer\` FOREIGN KEY (\`dealer_id\`) REFERENCES \`Dealer\` (\`dealer_id\`) ON DELETE RESTRICT,
+        CONSTRAINT \`fk_purchase_supplier\` FOREIGN KEY (\`supplier_id\`) REFERENCES \`Supplier\` (\`supplier_id\`) ON DELETE RESTRICT,
         CONSTRAINT \`fk_purchase_worker\` FOREIGN KEY (\`worker_id\`) REFERENCES \`Pharmacy_Worker\` (\`worker_id\`) ON DELETE RESTRICT
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
@@ -350,8 +356,123 @@ export const SCHEMA_STATEMENTS: { table: string; sql: string }[] = [
   },
 ];
 
+async function columnExists(
+  connOrPool: mysql.Connection | mysql.Pool,
+  tableName: string,
+  columnName: string
+): Promise<boolean> {
+  const [rows] = await connOrPool.query<mysql.RowDataPacket[]>(
+    `SELECT 1 FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = LOWER(?) AND LOWER(COLUMN_NAME) = LOWER(?)
+     LIMIT 1;`,
+    [tableName, columnName]
+  );
+  return rows.length > 0;
+}
+
+async function tableExists(
+  connOrPool: mysql.Connection | mysql.Pool,
+  tableName: string
+): Promise<boolean> {
+  const [rows] = await connOrPool.query<mysql.RowDataPacket[]>(
+    `SELECT 1 FROM information_schema.TABLES
+     WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = LOWER(?)
+     LIMIT 1;`,
+    [tableName]
+  );
+  return rows.length > 0;
+}
+
+async function constraintExists(
+  connOrPool: mysql.Connection | mysql.Pool,
+  tableName: string,
+  constraintName: string
+): Promise<boolean> {
+  const [rows] = await connOrPool.query<mysql.RowDataPacket[]>(
+    `SELECT 1 FROM information_schema.TABLE_CONSTRAINTS
+     WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = LOWER(?) AND LOWER(CONSTRAINT_NAME) = LOWER(?)
+     LIMIT 1;`,
+    [tableName, constraintName]
+  );
+  return rows.length > 0;
+}
+
+async function migrateExistingSchema(connOrPool: mysql.Connection | mysql.Pool): Promise<void> {
+  // 1. Rename Dealer -> Supplier and dealer_id -> supplier_id
+  const hasDealer = await tableExists(connOrPool, 'Dealer');
+  const hasSupplier = await tableExists(connOrPool, 'Supplier');
+  if (hasDealer && !hasSupplier) {
+    if (await constraintExists(connOrPool, 'Purchase', 'fk_purchase_dealer')) {
+      await connOrPool.query('ALTER TABLE `Purchase` DROP FOREIGN KEY `fk_purchase_dealer`;');
+    }
+    if (await constraintExists(connOrPool, 'Dealer', 'fk_dealer_user')) {
+      await connOrPool.query('ALTER TABLE `Dealer` DROP FOREIGN KEY `fk_dealer_user`;');
+    }
+    await connOrPool.query('RENAME TABLE `Dealer` TO `Supplier`;');
+    if (await columnExists(connOrPool, 'Supplier', 'dealer_id')) {
+      await connOrPool.query('ALTER TABLE `Supplier` CHANGE COLUMN `dealer_id` `supplier_id` BIGINT AUTO_INCREMENT;');
+    }
+    if (await constraintExists(connOrPool, 'Supplier', 'uq_dealer_user')) {
+      await connOrPool.query(
+        'ALTER TABLE `Supplier` DROP INDEX `uq_dealer_user`, ADD CONSTRAINT `uq_supplier_user` UNIQUE (`user_id`);'
+      );
+    }
+    await connOrPool.query(
+      'ALTER TABLE `Supplier` ADD CONSTRAINT `fk_supplier_user` FOREIGN KEY (`user_id`) REFERENCES `User` (`user_id`) ON DELETE CASCADE;'
+    );
+  } else if (hasDealer && hasSupplier) {
+    const [dealerCountRows] = await connOrPool.query<mysql.RowDataPacket[]>('SELECT COUNT(*) AS cnt FROM `Dealer`;');
+    if (Number(dealerCountRows[0]?.cnt ?? 0) === 0) {
+      await connOrPool.query('DROP TABLE IF EXISTS `Dealer`;');
+    }
+  }
+
+  // 2. Add user_id FK to Pharmacy
+  if ((await tableExists(connOrPool, 'Pharmacy')) && !(await columnExists(connOrPool, 'Pharmacy', 'user_id'))) {
+    await connOrPool.query(`
+      ALTER TABLE \`Pharmacy\`
+        ADD COLUMN \`user_id\` BIGINT NULL COMMENT 'Pharmacy owner (references User.user_id)' AFTER \`pharmacy_id\`,
+        ADD INDEX \`idx_pharmacy_user\` (\`user_id\`),
+        ADD CONSTRAINT \`fk_pharmacy_user\` FOREIGN KEY (\`user_id\`) REFERENCES \`User\` (\`user_id\`) ON DELETE SET NULL;
+    `);
+  }
+
+  // 3. Update Purchase.dealer_id -> Purchase.supplier_id
+  if (
+    (await tableExists(connOrPool, 'Purchase')) &&
+    (await columnExists(connOrPool, 'Purchase', 'dealer_id')) &&
+    !(await columnExists(connOrPool, 'Purchase', 'supplier_id'))
+  ) {
+    if (await constraintExists(connOrPool, 'Purchase', 'fk_purchase_dealer')) {
+      await connOrPool.query('ALTER TABLE `Purchase` DROP FOREIGN KEY `fk_purchase_dealer`;');
+    }
+    await connOrPool.query(`
+      ALTER TABLE \`Purchase\`
+        CHANGE COLUMN \`dealer_id\` \`supplier_id\` BIGINT NOT NULL,
+        ADD INDEX \`idx_purchase_supplier\` (\`supplier_id\`),
+        ADD CONSTRAINT \`fk_purchase_supplier\` FOREIGN KEY (\`supplier_id\`) REFERENCES \`Supplier\` (\`supplier_id\`) ON DELETE RESTRICT;
+    `);
+  }
+
+  // 4. Add supplier_id FK to Med_Batch (if table is empty; non-empty handled separately)
+  if ((await tableExists(connOrPool, 'Med_Batch')) && !(await columnExists(connOrPool, 'Med_Batch', 'supplier_id'))) {
+    const [countRows] = await connOrPool.query<mysql.RowDataPacket[]>('SELECT COUNT(*) AS cnt FROM `Med_Batch`;');
+    const count = Number(countRows[0]?.cnt ?? 0);
+    if (count === 0) {
+      await connOrPool.query(`
+        ALTER TABLE \`Med_Batch\`
+          ADD COLUMN \`supplier_id\` BIGINT NOT NULL AFTER \`med_id\`,
+          ADD INDEX \`idx_batch_supplier\` (\`supplier_id\`),
+          ADD CONSTRAINT \`fk_batch_supplier\` FOREIGN KEY (\`supplier_id\`) REFERENCES \`Supplier\` (\`supplier_id\`) ON DELETE RESTRICT;
+      `);
+    }
+  }
+}
+
 export async function initializeSchema(connOrPool: mysql.Connection | mysql.Pool): Promise<string[]> {
   await connOrPool.query('SET FOREIGN_KEY_CHECKS = 0;');
+
+  await migrateExistingSchema(connOrPool);
 
   const createdTables: string[] = [];
   for (const { table, sql } of SCHEMA_STATEMENTS) {

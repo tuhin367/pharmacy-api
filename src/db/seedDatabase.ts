@@ -16,11 +16,17 @@ async function seed() {
 
   const rawSql = fs.readFileSync(sqlPath, 'utf-8');
 
-  // Split SQL file into executable statements by semicolon while ignoring comments
-  const statements = rawSql
+  // Strip SQL comment lines first so preceding comments don't cause statements to be skipped
+  const cleanedSql = rawSql
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .filter((line) => !line.trimStart().startsWith('--'))
+    .join('\n');
+
+  const statements = cleanedSql
     .split(/;\s*$/m)
     .map((s) => s.trim())
-    .filter((s) => s.length > 0 && !s.startsWith('--'));
+    .filter((s) => s.length > 0);
 
   const conn = await pool.getConnection();
   try {

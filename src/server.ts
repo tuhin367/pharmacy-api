@@ -50,6 +50,7 @@ initializeApp().then(() => {
     console.log(`Swagger UI:        http://localhost:${ENV.PORT}/api-docs`);
     console.log(`Health Check:      http://localhost:${ENV.PORT}/api/health`);
     console.log(`Medicine Search:   http://localhost:${ENV.PORT}/api/medicines/search?q=napa`);
+    console.log(`Inventory Update:  POST http://localhost:${ENV.PORT}/api/inventory/update`);
     console.log(`Universal Search:  http://localhost:${ENV.PORT}/api/search?q=napa`);
     console.log(`MySQL Database:    ${ENV.DB_HOST}:${ENV.DB_PORT} (DB: ${ENV.DB_NAME})`);
     console.log(`======================================================\n`);

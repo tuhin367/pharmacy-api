@@ -4,9 +4,22 @@
 -- 16 Tables with full PostgreSQL native data types and constraints
 -- =====================================================================
 
--- 1. Pharmacy
+-- 1. User
+CREATE TABLE IF NOT EXISTS "User" (
+    user_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    full_name VARCHAR(150) NOT NULL,
+    email VARCHAR(150) UNIQUE NULL,
+    phone VARCHAR(20) UNIQUE NOT NULL,
+    password_hash TEXT NOT NULL,
+    account_status VARCHAR(20) NOT NULL DEFAULT 'Active',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 2. Pharmacy
 CREATE TABLE IF NOT EXISTS "Pharmacy" (
     pharmacy_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id BIGINT NULL REFERENCES "User"(user_id) ON DELETE SET NULL,
     pharmacy_name VARCHAR(150) NOT NULL,
     license_number VARCHAR(100) UNIQUE NULL,
     phone VARCHAR(20) NOT NULL,
@@ -18,14 +31,14 @@ CREATE TABLE IF NOT EXISTS "Pharmacy" (
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- 2. Meds_Category
+-- 3. Meds_Category
 CREATE TABLE IF NOT EXISTS "Meds_Category" (
     category_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     category_name VARCHAR(100) UNIQUE NOT NULL,
     description TEXT NULL
 );
 
--- 3. Meds
+-- 4. Meds
 CREATE TABLE IF NOT EXISTS "Meds" (
     med_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     category_id BIGINT NOT NULL REFERENCES "Meds_Category"(category_id) ON DELETE RESTRICT,
@@ -38,18 +51,6 @@ CREATE TABLE IF NOT EXISTS "Meds" (
     units_per_pack INTEGER NULL,
     unit_type VARCHAR(30) NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
--- 4. User
-CREATE TABLE IF NOT EXISTS "User" (
-    user_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    full_name VARCHAR(150) NOT NULL,
-    email VARCHAR(150) UNIQUE NULL,
-    phone VARCHAR(20) UNIQUE NOT NULL,
-    password_hash TEXT NOT NULL,
-    account_status VARCHAR(20) NOT NULL DEFAULT 'Active',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- 5. Pharmacy_Worker
@@ -70,9 +71,9 @@ CREATE TABLE IF NOT EXISTS "Customer" (
     default_address TEXT NULL
 );
 
--- 7. Dealer
-CREATE TABLE IF NOT EXISTS "Dealer" (
-    dealer_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+-- 7. Supplier
+CREATE TABLE IF NOT EXISTS "Supplier" (
+    supplier_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id BIGINT UNIQUE NOT NULL REFERENCES "User"(user_id) ON DELETE CASCADE,
     company_name VARCHAR(150) NOT NULL,
     business_address TEXT NOT NULL,
@@ -84,6 +85,7 @@ CREATE TABLE IF NOT EXISTS "Med_Batch" (
     batch_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     pharmacy_id BIGINT NOT NULL REFERENCES "Pharmacy"(pharmacy_id) ON DELETE RESTRICT,
     med_id BIGINT NOT NULL REFERENCES "Meds"(med_id) ON DELETE RESTRICT,
+    supplier_id BIGINT NOT NULL REFERENCES "Supplier"(supplier_id) ON DELETE RESTRICT,
     batch_number VARCHAR(100) NOT NULL,
     manufacturing_date DATE NULL,
     expiry_date DATE NOT NULL,
@@ -105,7 +107,7 @@ CREATE TABLE IF NOT EXISTS "Stock" (
 CREATE TABLE IF NOT EXISTS "Purchase" (
     purchase_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     pharmacy_id BIGINT NOT NULL REFERENCES "Pharmacy"(pharmacy_id) ON DELETE RESTRICT,
-    dealer_id BIGINT NOT NULL REFERENCES "Dealer"(dealer_id) ON DELETE RESTRICT,
+    supplier_id BIGINT NOT NULL REFERENCES "Supplier"(supplier_id) ON DELETE RESTRICT,
     worker_id BIGINT NOT NULL REFERENCES "Pharmacy_Worker"(worker_id) ON DELETE RESTRICT,
     invoice_number VARCHAR(100) NULL,
     purchase_date TIMESTAMPTZ NOT NULL,
