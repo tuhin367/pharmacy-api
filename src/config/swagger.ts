@@ -16,12 +16,20 @@ export const swaggerDocument = {
   ],
   tags: [
     {
+      name: 'Auth',
+      description: 'Account registration (Pharmacy Owner & User: Staff/Customer) and Sign In',
+    },
+    {
       name: 'Medicines',
       description: 'Universal medicine search powered by an in-memory Trie (Prefix Tree)',
     },
     {
       name: 'Inventory',
       description: 'Medicine batch stock updates, adjustments, and inventory queries',
+    },
+    {
+      name: 'Suppliers',
+      description: 'Supplier directory, creation, verification, and details',
     },
     {
       name: 'Sync',
@@ -536,9 +544,456 @@ export const swaggerDocument = {
         },
       },
     },
+    '/api/auth/register': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Register a Pharmacy Owner or User (Staff / Customer) account',
+        description:
+          'Unified registration endpoint. Set account_type="pharmacy_owner" to register a Pharmacy + Owner account, or account_type="user" with designation="Staff" (requires store_id) or "Customer".',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                oneOf: [
+                  { $ref: '#/components/schemas/RegisterOwnerRequest' },
+                  { $ref: '#/components/schemas/RegisterUserRequest' },
+                ],
+              },
+            },
+          },
+        },
+        responses: {
+          '201': {
+            description: 'Account registered successfully',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/AuthResponse' },
+              },
+            },
+          },
+          '400': {
+            description: 'Validation error',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/ErrorResponse' },
+              },
+            },
+          },
+          '404': {
+            description: 'Store / Pharmacy not found for Staff registration',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/ErrorResponse' },
+              },
+            },
+          },
+          '409': {
+            description: 'Phone, email, or license number already registered',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/ErrorResponse' },
+              },
+            },
+          },
+        },
+      },
+    },
+    '/api/auth/register/owner': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Register Pharmacy & Owner account',
+        description: 'Creates User, Pharmacy (linked via user_id), and Pharmacy_Worker (designation = Owner).',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/RegisterOwnerRequest' },
+            },
+          },
+        },
+        responses: {
+          '201': {
+            description: 'Pharmacy & Owner registered successfully',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/AuthResponse' },
+              },
+            },
+          },
+          '400': { description: 'Validation error' },
+          '409': { description: 'Duplicate phone, email, or license number' },
+        },
+      },
+    },
+    '/api/auth/register/user': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Register User account (Staff or Customer)',
+        description:
+          'Creates User plus either Pharmacy_Worker (for Staff, requiring store_id) or Customer profile.',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/RegisterUserRequest' },
+            },
+          },
+        },
+        responses: {
+          '201': {
+            description: 'User registered successfully',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/AuthResponse' },
+              },
+            },
+          },
+          '400': { description: 'Validation error' },
+          '404': { description: 'Store ID not found' },
+          '409': { description: 'Duplicate phone or email' },
+        },
+      },
+    },
+    '/api/auth/login': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Sign in with mobile phone or email and password',
+        description: 'Authenticates user credentials and returns a JWT Bearer token with full role and store details.',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/LoginRequest' },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: 'Signed in successfully',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/AuthResponse' },
+              },
+            },
+          },
+          '401': {
+            description: 'Invalid credentials',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/ErrorResponse' },
+              },
+            },
+          },
+          '403': { description: 'Account inactive or suspended' },
+        },
+      },
+    },
+    '/api/auth/me': {
+      get: {
+        tags: ['Auth'],
+        summary: 'Get authenticated user profile',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Current user profile' },
+          '401': { description: 'Missing or invalid JWT token' },
+        },
+      },
+    },
+    '/api/suppliers': {
+      get: {
+        tags: ['Suppliers'],
+        summary: 'Get supplier list for a pharmacy',
+        description:
+          'Returns suppliers belonging strictly to the requesting pharmacy (resolved from Bearer JWT token or pharmacy_id query param).',
+        security: [{ bearerAuth: [] }, {}],
+        parameters: [
+          {
+            in: 'query',
+            name: 'pharmacy_id',
+            required: false,
+            schema: { type: 'integer', minimum: 1 },
+            description: 'Pharmacy ID (required if Bearer JWT token is not sent)',
+            example: 1,
+          },
+          {
+            in: 'query',
+            name: 'search',
+            required: false,
+            schema: { type: 'string' },
+            description: 'Search by supplier name, company name, or drug licence',
+          },
+          {
+            in: 'query',
+            name: 'is_verified',
+            required: false,
+            schema: { type: 'string', enum: ['true', 'false'] },
+            description: 'Filter by verification status',
+          },
+          {
+            in: 'query',
+            name: 'limit',
+            required: false,
+            schema: { type: 'integer', minimum: 1, maximum: 200, default: 50 },
+          },
+        ],
+        responses: {
+          '200': {
+            description: 'Supplier list retrieved successfully',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    pharmacy_id: { type: 'integer', example: 1 },
+                    total: { type: 'integer', example: 2 },
+                    suppliers: {
+                      type: 'array',
+                      items: { $ref: '#/components/schemas/SupplierRecord' },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          '400': { description: 'Missing pharmacy_id or invalid query parameters' },
+          '403': { description: 'Forbidden cross-pharmacy access' },
+        },
+      },
+      post: {
+        tags: ['Suppliers'],
+        summary: 'Add new supplier for a pharmacy',
+        description:
+          'Inserts directly into the standalone Supplier table scoped to pharmacy_id (resolved from Bearer JWT token or request body). Does not touch User or store a password.',
+        security: [{ bearerAuth: [] }, {}],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/CreateSupplierRequest' },
+            },
+          },
+        },
+        responses: {
+          '201': {
+            description: 'Supplier added successfully',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean', example: true },
+                    message: { type: 'string', example: 'Supplier added successfully.' },
+                    supplier: { $ref: '#/components/schemas/SupplierRecord' },
+                  },
+                },
+              },
+            },
+          },
+          '400': { description: 'Validation error or missing pharmacy_id' },
+          '403': { description: 'Forbidden cross-pharmacy creation' },
+          '404': { description: 'Pharmacy not found' },
+          '409': { description: 'Duplicate drug licence within this pharmacy' },
+        },
+      },
+    },
+    '/api/suppliers/{supplierId}': {
+      get: {
+        tags: ['Suppliers'],
+        summary: 'Get supplier details',
+        security: [{ bearerAuth: [] }, {}],
+        parameters: [
+          {
+            in: 'path',
+            name: 'supplierId',
+            required: true,
+            schema: { type: 'integer', minimum: 1 },
+            example: 1,
+          },
+          {
+            in: 'query',
+            name: 'pharmacy_id',
+            required: false,
+            schema: { type: 'integer', minimum: 1 },
+            description: 'Pharmacy ID (required if Bearer JWT token is not sent)',
+          },
+        ],
+        responses: {
+          '200': {
+            description: 'Supplier details retrieved',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean', example: true },
+                    supplier: { $ref: '#/components/schemas/SupplierRecord' },
+                  },
+                },
+              },
+            },
+          },
+          '403': { description: 'Forbidden cross-pharmacy access' },
+          '404': { description: 'Supplier not found' },
+        },
+      },
+      patch: {
+        tags: ['Suppliers'],
+        summary: 'Update supplier details or verification status',
+        security: [{ bearerAuth: [] }, {}],
+        parameters: [
+          {
+            in: 'path',
+            name: 'supplierId',
+            required: true,
+            schema: { type: 'integer', minimum: 1 },
+            example: 1,
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/UpdateSupplierRequest' },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Supplier updated successfully' },
+          '400': { description: 'Validation error' },
+          '403': { description: 'Forbidden cross-pharmacy update' },
+          '404': { description: 'Supplier not found' },
+          '409': { description: 'Duplicate drug licence within this pharmacy' },
+        },
+      },
+    },
   },
   components: {
+    securitySchemes: {
+      bearerAuth: {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+      },
+    },
     schemas: {
+      SupplierRecord: {
+        type: 'object',
+        properties: {
+          supplier_id: { type: 'integer', example: 1 },
+          pharmacy_id: { type: 'integer', example: 1 },
+          supplier_name: { type: 'string', example: 'Syeed' },
+          company_name: { type: 'string', example: 'Square' },
+          phone: { type: 'string', nullable: true, example: '01811000001' },
+          email: { type: 'string', nullable: true, example: 'supply@squarepharma.com' },
+          business_address: { type: 'string', example: '48 Mohakhali C/A, Dhaka' },
+          trade_license: { type: 'string', nullable: true, example: 'TL-SUP-1001' },
+          percentage: { type: 'number', example: 20 },
+          is_verified: { type: 'boolean', example: true },
+        },
+      },
+      CreateSupplierRequest: {
+        type: 'object',
+        required: ['name', 'company_name', 'physical_location'],
+        properties: {
+          pharmacy_id: {
+            type: 'integer',
+            example: 1,
+            description: 'Optional when using Bearer JWT token; required otherwise',
+          },
+          name: { type: 'string', example: 'Syeed', description: 'Supplier contact name (or supplier_name)' },
+          company_name: { type: 'string', example: 'Square' },
+          drug_licence: {
+            type: 'string',
+            nullable: true,
+            example: 'DL-SUP-2026',
+            description: 'Drug licence / trade license (or trade_license)',
+          },
+          physical_location: {
+            type: 'string',
+            example: '48 Mohakhali C/A, Dhaka',
+            description: 'Physical address (or business_address)',
+          },
+          percentage: { type: 'number', minimum: 0, maximum: 100, example: 20 },
+          is_verified: { type: 'boolean', default: false, example: false },
+          phone: { type: 'string', nullable: true, example: '01811000099' },
+          email: { type: 'string', format: 'email', nullable: true, example: 'syeed@square.com' },
+        },
+      },
+      UpdateSupplierRequest: {
+        type: 'object',
+        properties: {
+          pharmacy_id: { type: 'integer', example: 1 },
+          name: { type: 'string', example: 'Syeed' },
+          company_name: { type: 'string', example: 'Square' },
+          drug_licence: { type: 'string', nullable: true, example: 'DL-SUP-2026' },
+          physical_location: { type: 'string', example: '48 Mohakhali C/A, Dhaka' },
+          percentage: { type: 'number', minimum: 0, maximum: 100, example: 21 },
+          is_verified: { type: 'boolean', example: true },
+          phone: { type: 'string', nullable: true, example: '01811000099' },
+          email: { type: 'string', format: 'email', nullable: true },
+        },
+      },
+      RegisterOwnerRequest: {
+        type: 'object',
+        required: ['pharmacy_name', 'address', 'full_name', 'phone', 'password'],
+        properties: {
+          account_type: { type: 'string', enum: ['pharmacy_owner'], default: 'pharmacy_owner' },
+          pharmacy_name: { type: 'string', example: 'Sunrise Pharmacy' },
+          license_number: { type: 'string', nullable: true, example: 'DL-2026-8899' },
+          address: { type: 'string', example: '24 Dhanmondi, Dhaka' },
+          full_name: { type: 'string', example: 'Rafiq Ahmed' },
+          phone: { type: 'string', example: '01700000011' },
+          email: { type: 'string', format: 'email', nullable: true, example: 'rafiq@pharmacy.com' },
+          password: { type: 'string', minLength: 6, example: 'secret123' },
+          confirm_password: { type: 'string', minLength: 6, example: 'secret123' },
+        },
+      },
+      RegisterUserRequest: {
+        type: 'object',
+        required: ['full_name', 'phone', 'password', 'designation'],
+        properties: {
+          account_type: { type: 'string', enum: ['user'], default: 'user' },
+          full_name: { type: 'string', example: 'Kamrul Hasan' },
+          phone: { type: 'string', example: '01700000022' },
+          email: { type: 'string', format: 'email', nullable: true, example: 'kamrul@pharmacy.com' },
+          password: { type: 'string', minLength: 6, example: 'secret123' },
+          confirm_password: { type: 'string', minLength: 6, example: 'secret123' },
+          designation: { type: 'string', enum: ['Staff', 'Customer'], example: 'Staff' },
+          store_id: {
+            type: 'integer',
+            example: 1,
+            description: 'Required when designation is Staff (Pharmacy.pharmacy_id)',
+          },
+          date_of_birth: { type: 'string', format: 'date', nullable: true },
+          default_address: { type: 'string', nullable: true },
+        },
+      },
+      LoginRequest: {
+        type: 'object',
+        required: ['identifier', 'password'],
+        properties: {
+          identifier: {
+            type: 'string',
+            example: '01700000011',
+            description: 'Registered mobile phone number or email address',
+          },
+          password: { type: 'string', example: 'secret123' },
+        },
+      },
+      AuthResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: true },
+          message: { type: 'string' },
+          token: { type: 'string' },
+          role: { type: 'string', enum: ['pharmacy_owner', 'staff', 'customer', 'user'] },
+          user: { type: 'object' },
+          pharmacy: { type: 'object', nullable: true },
+          worker: { type: 'object', nullable: true },
+          customer: { type: 'object', nullable: true },
+        },
+      },
       InventoryUpdateRequest: {
         type: 'object',
         required: ['batch_number', 'quantity', 'expiry_date', 'purchase_price'],

@@ -127,12 +127,21 @@ export const SCHEMA_STATEMENTS: { table: string; sql: string }[] = [
     sql: `
       CREATE TABLE IF NOT EXISTS \`Supplier\` (
         \`supplier_id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
-        \`user_id\` BIGINT NOT NULL,
+        \`pharmacy_id\` BIGINT NOT NULL,
+        \`supplier_name\` VARCHAR(150) NOT NULL,
         \`company_name\` VARCHAR(150) NOT NULL,
+        \`phone\` VARCHAR(20) NULL,
+        \`email\` VARCHAR(150) NULL,
         \`business_address\` TEXT NOT NULL,
-        \`trade_license\` VARCHAR(100) UNIQUE NULL,
-        CONSTRAINT \`uq_supplier_user\` UNIQUE (\`user_id\`),
-        CONSTRAINT \`fk_supplier_user\` FOREIGN KEY (\`user_id\`) REFERENCES \`User\` (\`user_id\`) ON DELETE CASCADE
+        \`trade_license\` VARCHAR(100) NULL,
+        \`percentage\` DECIMAL(5, 2) NOT NULL DEFAULT 0.00,
+        \`is_verified\` BOOLEAN NOT NULL DEFAULT FALSE,
+        \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX \`idx_supplier_pharmacy\` (\`pharmacy_id\`),
+        CONSTRAINT \`uq_supplier_pharmacy_license\` UNIQUE (\`pharmacy_id\`, \`trade_license\`),
+        CONSTRAINT \`chk_supplier_percentage\` CHECK (\`percentage\` >= 0 AND \`percentage\` <= 100),
+        CONSTRAINT \`fk_supplier_pharmacy\` FOREIGN KEY (\`pharmacy_id\`) REFERENCES \`Pharmacy\` (\`pharmacy_id\`) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
   },
@@ -464,6 +473,85 @@ async function migrateExistingSchema(connOrPool: mysql.Connection | mysql.Pool):
           ADD COLUMN \`supplier_id\` BIGINT NOT NULL AFTER \`med_id\`,
           ADD INDEX \`idx_batch_supplier\` (\`supplier_id\`),
           ADD CONSTRAINT \`fk_batch_supplier\` FOREIGN KEY (\`supplier_id\`) REFERENCES \`Supplier\` (\`supplier_id\`) ON DELETE RESTRICT;
+      `);
+    }
+  }
+
+  // 5. Migrate Supplier to standalone pharmacy-scoped table (no user_id, no password)
+  if (await tableExists(connOrPool, 'Supplier')) {
+    if (!(await columnExists(connOrPool, 'Supplier', 'pharmacy_id'))) {
+      await connOrPool.query(
+        'ALTER TABLE `Supplier` ADD COLUMN `pharmacy_id` BIGINT NOT NULL DEFAULT 1 AFTER `supplier_id`;'
+      );
+      await connOrPool.query(
+        'ALTER TABLE `Supplier` ALTER COLUMN `pharmacy_id` DROP DEFAULT;'
+      );
+    }
+    if (!(await columnExists(connOrPool, 'Supplier', 'supplier_name'))) {
+      await connOrPool.query(
+        "ALTER TABLE `Supplier` ADD COLUMN `supplier_name` VARCHAR(150) NOT NULL DEFAULT '' AFTER `pharmacy_id`;"
+      );
+    }
+    if (!(await columnExists(connOrPool, 'Supplier', 'phone'))) {
+      await connOrPool.query('ALTER TABLE `Supplier` ADD COLUMN `phone` VARCHAR(20) NULL AFTER `company_name`;');
+    }
+    if (!(await columnExists(connOrPool, 'Supplier', 'email'))) {
+      await connOrPool.query('ALTER TABLE `Supplier` ADD COLUMN `email` VARCHAR(150) NULL AFTER `phone`;');
+    }
+    if (!(await columnExists(connOrPool, 'Supplier', 'created_at'))) {
+      await connOrPool.query(
+        'ALTER TABLE `Supplier` ADD COLUMN `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP;'
+      );
+    }
+    if (!(await columnExists(connOrPool, 'Supplier', 'updated_at'))) {
+      await connOrPool.query(
+        'ALTER TABLE `Supplier` ADD COLUMN `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP;'
+      );
+    }
+    if (!(await columnExists(connOrPool, 'Supplier', 'percentage'))) {
+      await connOrPool.query(`
+        ALTER TABLE \`Supplier\`
+          ADD COLUMN \`percentage\` DECIMAL(5, 2) NOT NULL DEFAULT 0.00 AFTER \`trade_license\`,
+          ADD CONSTRAINT \`chk_supplier_percentage\` CHECK (\`percentage\` >= 0 AND \`percentage\` <= 100);
+      `);
+    }
+    if (!(await columnExists(connOrPool, 'Supplier', 'is_verified'))) {
+      await connOrPool.query(`
+        ALTER TABLE \`Supplier\`
+          ADD COLUMN \`is_verified\` BOOLEAN NOT NULL DEFAULT FALSE AFTER \`percentage\`;
+      `);
+    }
+
+    if (await columnExists(connOrPool, 'Supplier', 'user_id')) {
+      await connOrPool.query(`
+        UPDATE \`Supplier\` s
+        JOIN \`User\` u ON s.user_id = u.user_id
+        SET s.supplier_name = CASE WHEN s.supplier_name = '' THEN u.full_name ELSE s.supplier_name END,
+            s.phone = COALESCE(s.phone, u.phone),
+            s.email = COALESCE(s.email, u.email);
+      `);
+      if (await constraintExists(connOrPool, 'Supplier', 'fk_supplier_user')) {
+        await connOrPool.query('ALTER TABLE `Supplier` DROP FOREIGN KEY `fk_supplier_user`;');
+      }
+      if (await constraintExists(connOrPool, 'Supplier', 'uq_supplier_user')) {
+        await connOrPool.query('ALTER TABLE `Supplier` DROP INDEX `uq_supplier_user`;');
+      }
+      await connOrPool.query('ALTER TABLE `Supplier` DROP COLUMN `user_id`;');
+    }
+
+    if (await constraintExists(connOrPool, 'Supplier', 'trade_license')) {
+      await connOrPool.query('ALTER TABLE `Supplier` DROP INDEX `trade_license`;');
+    }
+    if (!(await constraintExists(connOrPool, 'Supplier', 'uq_supplier_pharmacy_license'))) {
+      await connOrPool.query(
+        'ALTER TABLE `Supplier` ADD CONSTRAINT `uq_supplier_pharmacy_license` UNIQUE (`pharmacy_id`, `trade_license`);'
+      );
+    }
+    if (!(await constraintExists(connOrPool, 'Supplier', 'fk_supplier_pharmacy'))) {
+      await connOrPool.query(`
+        ALTER TABLE \`Supplier\`
+          ADD INDEX \`idx_supplier_pharmacy\` (\`pharmacy_id\`),
+          ADD CONSTRAINT \`fk_supplier_pharmacy\` FOREIGN KEY (\`pharmacy_id\`) REFERENCES \`Pharmacy\` (\`pharmacy_id\`) ON DELETE CASCADE;
       `);
     }
   }

@@ -71,13 +71,21 @@ CREATE TABLE IF NOT EXISTS "Customer" (
     default_address TEXT NULL
 );
 
--- 7. Supplier
+-- 7. Supplier (Standalone table scoped to a Pharmacy)
 CREATE TABLE IF NOT EXISTS "Supplier" (
     supplier_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    user_id BIGINT UNIQUE NOT NULL REFERENCES "User"(user_id) ON DELETE CASCADE,
+    pharmacy_id BIGINT NOT NULL REFERENCES "Pharmacy"(pharmacy_id) ON DELETE CASCADE,
+    supplier_name VARCHAR(150) NOT NULL,
     company_name VARCHAR(150) NOT NULL,
+    phone VARCHAR(20) NULL,
+    email VARCHAR(150) NULL,
     business_address TEXT NOT NULL,
-    trade_license VARCHAR(100) UNIQUE NULL
+    trade_license VARCHAR(100) NULL,
+    percentage NUMERIC(5,2) NOT NULL DEFAULT 0 CHECK (percentage >= 0 AND percentage <= 100),
+    is_verified BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_supplier_pharmacy_license UNIQUE (pharmacy_id, trade_license)
 );
 
 -- 8. Med_Batch

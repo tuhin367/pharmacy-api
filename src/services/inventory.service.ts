@@ -5,15 +5,9 @@ import {
   InventoryListQuery,
   InventoryUpdateInput,
 } from '../types/inventory.types';
+import { HttpError } from '../utils/HttpError';
 
-export class HttpError extends Error {
-  public readonly statusCode: number;
-
-  constructor(statusCode: number, message: string) {
-    super(message);
-    this.statusCode = statusCode;
-  }
-}
+export { HttpError };
 
 function toMySqlDateTime(input?: string): string {
   const date = input ? new Date(input) : new Date();
@@ -124,29 +118,7 @@ export class InventoryService {
       const medicine = medRows[0];
       const medId = Number(medicine.med_id);
 
-      // 2. Resolve Supplier
-      const [supplierRows] = input.supplier_id
-        ? await conn.query<mysql.RowDataPacket[]>(
-            'SELECT supplier_id, company_name FROM Supplier WHERE supplier_id = ? LIMIT 1;',
-            [input.supplier_id]
-          )
-        : await conn.query<mysql.RowDataPacket[]>(
-            'SELECT supplier_id, company_name FROM Supplier WHERE LOWER(company_name) = LOWER(?) LIMIT 1;',
-            [input.supplier_name]
-          );
-
-      if (supplierRows.length === 0) {
-        throw new HttpError(
-          404,
-          `Supplier not found for ${
-            input.supplier_id ? `supplier_id=${input.supplier_id}` : `supplier_name='${input.supplier_name}'`
-          }`
-        );
-      }
-      const supplier = supplierRows[0];
-      const supplierId = Number(supplier.supplier_id);
-
-      // 3. Resolve Pharmacy & Worker (enforce same-pharmacy consistency)
+      // 2. Resolve Pharmacy & Worker (enforce same-pharmacy consistency)
       let pharmacyId: number;
       let workerId: number;
       let userId: number;
@@ -198,6 +170,38 @@ export class InventoryService {
         workerId = Number(workerRows[0].worker_id);
         userId = Number(workerRows[0].user_id);
       }
+
+      // 3. Resolve Supplier scoped to this pharmacy
+      const [supplierRows] = input.supplier_id
+        ? await conn.query<mysql.RowDataPacket[]>(
+            'SELECT supplier_id, pharmacy_id, company_name FROM Supplier WHERE supplier_id = ? LIMIT 1;',
+            [input.supplier_id]
+          )
+        : await conn.query<mysql.RowDataPacket[]>(
+            `SELECT supplier_id, pharmacy_id, company_name
+             FROM Supplier
+             WHERE pharmacy_id = ? AND (LOWER(company_name) = LOWER(?) OR LOWER(supplier_name) = LOWER(?))
+             ORDER BY (LOWER(company_name) = LOWER(?)) DESC
+             LIMIT 1;`,
+            [pharmacyId, input.supplier_name, input.supplier_name, input.supplier_name]
+          );
+
+      if (supplierRows.length === 0) {
+        throw new HttpError(
+          404,
+          `Supplier not found for pharmacy_id=${pharmacyId} (${
+            input.supplier_id ? `supplier_id=${input.supplier_id}` : `supplier_name='${input.supplier_name}'`
+          })`
+        );
+      }
+      const supplier = supplierRows[0];
+      if (Number(supplier.pharmacy_id) !== pharmacyId) {
+        throw new HttpError(
+          400,
+          `Supplier ${supplier.supplier_id} belongs to pharmacy_id=${supplier.pharmacy_id}, not pharmacy_id=${pharmacyId}`
+        );
+      }
+      const supplierId = Number(supplier.supplier_id);
 
       // 4. Upsert Med_Batch (unique by pharmacy_id, med_id, batch_number)
       const [existingBatches] = await conn.query<mysql.RowDataPacket[]>(

@@ -109,16 +109,25 @@ CREATE TABLE IF NOT EXISTS `Customer` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
--- 7. Supplier (User Subtype)
+-- 7. Supplier (Standalone table scoped to a Pharmacy, no User/password)
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `Supplier` (
   `supplier_id` BIGINT AUTO_INCREMENT PRIMARY KEY,
-  `user_id` BIGINT NOT NULL,
+  `pharmacy_id` BIGINT NOT NULL,
+  `supplier_name` VARCHAR(150) NOT NULL,
   `company_name` VARCHAR(150) NOT NULL,
+  `phone` VARCHAR(20) NULL,
+  `email` VARCHAR(150) NULL,
   `business_address` TEXT NOT NULL,
-  `trade_license` VARCHAR(100) UNIQUE NULL,
-  CONSTRAINT `uq_supplier_user` UNIQUE (`user_id`),
-  CONSTRAINT `fk_supplier_user` FOREIGN KEY (`user_id`) REFERENCES `User` (`user_id`) ON DELETE CASCADE
+  `trade_license` VARCHAR(100) NULL,
+  `percentage` DECIMAL(5, 2) NOT NULL DEFAULT 0.00,
+  `is_verified` BOOLEAN NOT NULL DEFAULT FALSE,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX `idx_supplier_pharmacy` (`pharmacy_id`),
+  CONSTRAINT `uq_supplier_pharmacy_license` UNIQUE (`pharmacy_id`, `trade_license`),
+  CONSTRAINT `chk_supplier_percentage` CHECK (`percentage` >= 0 AND `percentage` <= 100),
+  CONSTRAINT `fk_supplier_pharmacy` FOREIGN KEY (`pharmacy_id`) REFERENCES `Pharmacy` (`pharmacy_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
