@@ -32,6 +32,10 @@ export const swaggerDocument = {
       description: 'Supplier directory, creation, verification, and details',
     },
     {
+      name: 'Billing',
+      description: 'POS bill generation, FEFO stock deduction, invoices, and bill cancellation',
+    },
+    {
       name: 'Sync',
       description: 'Offline mobile SQLite to MySQL delta synchronization',
     },
@@ -867,6 +871,156 @@ export const swaggerDocument = {
         },
       },
     },
+    '/api/bills': {
+      get: {
+        tags: ['Billing'],
+        summary: 'List bills for a pharmacy',
+        security: [{ bearerAuth: [] }, {}],
+        parameters: [
+          {
+            in: 'query',
+            name: 'pharmacy_id',
+            required: false,
+            schema: { type: 'integer', minimum: 1 },
+            description: 'Pharmacy ID (required if Bearer JWT token is not sent)',
+            example: 1,
+          },
+          {
+            in: 'query',
+            name: 'bill_status',
+            required: false,
+            schema: { type: 'string', enum: ['Completed', 'Cancelled'] },
+          },
+          {
+            in: 'query',
+            name: 'payment_status',
+            required: false,
+            schema: { type: 'string', enum: ['Paid', 'Pending', 'Refunded'] },
+          },
+          {
+            in: 'query',
+            name: 'from_date',
+            required: false,
+            schema: { type: 'string', format: 'date' },
+          },
+          {
+            in: 'query',
+            name: 'to_date',
+            required: false,
+            schema: { type: 'string', format: 'date' },
+          },
+          {
+            in: 'query',
+            name: 'limit',
+            required: false,
+            schema: { type: 'integer', minimum: 1, maximum: 200, default: 50 },
+          },
+        ],
+        responses: {
+          '200': { description: 'Bills retrieved successfully' },
+          '400': { description: 'Missing pharmacy_id or invalid query parameters' },
+          '403': { description: 'Forbidden cross-pharmacy access' },
+        },
+      },
+      post: {
+        tags: ['Billing'],
+        summary: 'Generate a new bill and deduct stock (FEFO)',
+        description:
+          'Creates Bill and Sale_Item rows inside a single transaction and deducts Stock (automatically allocating batches by earliest expiry date when batch_id is omitted).',
+        security: [{ bearerAuth: [] }, {}],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/GenerateBillRequest' },
+            },
+          },
+        },
+        responses: {
+          '201': { description: 'Bill generated successfully' },
+          '400': { description: 'Validation error, insufficient stock, or discount exceeds subtotal' },
+          '403': { description: 'Forbidden cross-pharmacy operation' },
+          '404': { description: 'Medicine, batch, pharmacy, worker, or customer not found' },
+          '409': { description: 'Duplicate bill_number within pharmacy' },
+        },
+      },
+    },
+    '/api/bills/generate': {
+      post: {
+        tags: ['Billing'],
+        summary: 'Generate a new bill (alias for POST /api/bills)',
+        security: [{ bearerAuth: [] }, {}],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/GenerateBillRequest' },
+            },
+          },
+        },
+        responses: {
+          '201': { description: 'Bill generated successfully' },
+          '400': { description: 'Validation error or insufficient stock' },
+          '404': { description: 'Resource not found' },
+        },
+      },
+    },
+    '/api/bills/{billId}': {
+      get: {
+        tags: ['Billing'],
+        summary: 'Get full bill / invoice details',
+        security: [{ bearerAuth: [] }, {}],
+        parameters: [
+          {
+            in: 'path',
+            name: 'billId',
+            required: true,
+            schema: { type: 'integer', minimum: 1 },
+            example: 1,
+          },
+          {
+            in: 'query',
+            name: 'pharmacy_id',
+            required: false,
+            schema: { type: 'integer', minimum: 1 },
+            description: 'Pharmacy ID (required if Bearer JWT token is not sent)',
+          },
+        ],
+        responses: {
+          '200': { description: 'Bill invoice and line items' },
+          '403': { description: 'Forbidden cross-pharmacy access' },
+          '404': { description: 'Bill not found' },
+        },
+      },
+    },
+    '/api/bills/{billId}/cancel': {
+      patch: {
+        tags: ['Billing'],
+        summary: 'Cancel a bill and restore sold quantities to Stock',
+        security: [{ bearerAuth: [] }, {}],
+        parameters: [
+          {
+            in: 'path',
+            name: 'billId',
+            required: true,
+            schema: { type: 'integer', minimum: 1 },
+            example: 1,
+          },
+          {
+            in: 'query',
+            name: 'pharmacy_id',
+            required: false,
+            schema: { type: 'integer', minimum: 1 },
+          },
+        ],
+        responses: {
+          '200': { description: 'Bill cancelled and stock restored' },
+          '400': { description: 'Bill already cancelled' },
+          '403': { description: 'Forbidden cross-pharmacy access' },
+          '404': { description: 'Bill not found' },
+        },
+      },
+    },
   },
   components: {
     securitySchemes: {
@@ -877,6 +1031,53 @@ export const swaggerDocument = {
       },
     },
     schemas: {
+      BillLineItemRequest: {
+        type: 'object',
+        required: ['quantity'],
+        properties: {
+          batch_id: { type: 'integer', example: 1, description: 'Optional specific batch ID' },
+          med_id: { type: 'integer', example: 1, description: 'Optional medicine ID (uses FEFO stock)' },
+          medicine_name: {
+            type: 'string',
+            example: 'Napa',
+            description: 'Medicine brand or generic name (uses FEFO stock)',
+          },
+          quantity: { type: 'integer', minimum: 1, example: 4 },
+          unit_selling_price: {
+            type: 'number',
+            minimum: 0,
+            description: 'Optional unit price override (defaults to Med_Batch.selling_price)',
+          },
+        },
+      },
+      GenerateBillRequest: {
+        type: 'object',
+        required: ['items'],
+        properties: {
+          pharmacy_id: {
+            type: 'integer',
+            example: 1,
+            description: 'Optional when using Bearer JWT token',
+          },
+          worker_id: { type: 'integer', example: 1 },
+          customer_id: { type: 'integer', nullable: true, example: null },
+          customer_phone: { type: 'string', example: '01700000000' },
+          bill_number: { type: 'string', example: 'BILL-2026-0001' },
+          discount: { type: 'number', minimum: 0, default: 0, example: 0 },
+          payment_method: { type: 'string', default: 'Cash', example: 'Cash' },
+          payment_status: { type: 'string', enum: ['Paid', 'Pending', 'Refunded'], default: 'Paid' },
+          bill_status: { type: 'string', enum: ['Completed', 'Cancelled'], default: 'Completed' },
+          items: {
+            type: 'array',
+            minItems: 1,
+            items: { $ref: '#/components/schemas/BillLineItemRequest' },
+            example: [
+              { medicine_name: 'Napa', quantity: 4 },
+              { medicine_name: 'Napa Extra', quantity: 4 },
+            ],
+          },
+        },
+      },
       SupplierRecord: {
         type: 'object',
         properties: {

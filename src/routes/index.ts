@@ -3,6 +3,7 @@ import authRoutes from './auth.routes';
 import medicineRoutes from './medicine.routes';
 import inventoryRoutes from './inventory.routes';
 import supplierRoutes from './supplier.routes';
+import billRoutes from './bill.routes';
 import syncRoutes from './sync.routes';
 import systemRoutes from './system.routes';
 import { medicineController } from '../controllers/medicine.controller';
@@ -20,6 +21,9 @@ apiRouter.use('/inventory', inventoryRoutes);
 
 // Supplier list & creation
 apiRouter.use('/suppliers', supplierRoutes);
+
+// Billing & POS invoice generation
+apiRouter.use('/bills', billRoutes);
 
 // Direct universal search alias: GET /api/search?q=...
 apiRouter.get('/search', medicineController.searchMedicines.bind(medicineController));
