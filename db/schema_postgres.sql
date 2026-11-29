@@ -204,6 +204,32 @@ CREATE TABLE IF NOT EXISTS "Notification" (
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 17. Shelf_Location
+CREATE TABLE IF NOT EXISTS "Shelf_Location" (
+    shelf_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    pharmacy_id BIGINT NOT NULL REFERENCES "Pharmacy"(pharmacy_id) ON DELETE CASCADE,
+    shelf_name VARCHAR(150) NOT NULL,
+    row_number VARCHAR(50) NOT NULL,
+    column_number VARCHAR(50) NOT NULL,
+    shelf_number VARCHAR(50) NOT NULL,
+    category_id BIGINT NULL REFERENCES "Meds_Category"(category_id) ON DELETE SET NULL,
+    category_name VARCHAR(100) NULL,
+    capacity INTEGER NULL CHECK (capacity IS NULL OR capacity >= 0),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_pharmacy_shelf_pos UNIQUE (pharmacy_id, row_number, column_number, shelf_number)
+);
+
+-- 18. Shelf_Medicine
+CREATE TABLE IF NOT EXISTS "Shelf_Medicine" (
+    shelf_medicine_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    pharmacy_id BIGINT NOT NULL REFERENCES "Pharmacy"(pharmacy_id) ON DELETE CASCADE,
+    shelf_id BIGINT NOT NULL REFERENCES "Shelf_Location"(shelf_id) ON DELETE CASCADE,
+    med_id BIGINT NOT NULL REFERENCES "Meds"(med_id) ON DELETE CASCADE,
+    assigned_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_pharmacy_med_shelf UNIQUE (pharmacy_id, med_id)
+);
+
 -- Performance Indexes
 CREATE INDEX IF NOT EXISTS idx_meds_category ON "Meds"(category_id);
 CREATE INDEX IF NOT EXISTS idx_batch_expiry ON "Med_Batch"(expiry_date);

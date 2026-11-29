@@ -54,6 +54,7 @@ initializeApp().then(() => {
     console.log(`Inventory Update:  POST http://localhost:${ENV.PORT}/api/inventory/update`);
     console.log(`Suppliers API:     GET/POST http://localhost:${ENV.PORT}/api/suppliers`);
     console.log(`Billing API:       POST http://localhost:${ENV.PORT}/api/bills/generate`);
+    console.log(`Shelf Location:    GET/POST http://localhost:${ENV.PORT}/api/shelves/medicines`);
     console.log(`Universal Search:  http://localhost:${ENV.PORT}/api/search?q=napa`);
     console.log(`MySQL Database:    ${ENV.DB_HOST}:${ENV.DB_PORT} (DB: ${ENV.DB_NAME})`);
     console.log(`======================================================\n`);

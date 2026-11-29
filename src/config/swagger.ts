@@ -36,6 +36,10 @@ export const swaggerDocument = {
       description: 'POS bill generation, FEFO stock deduction, invoices, and bill cancellation',
     },
     {
+      name: 'Shelves',
+      description: 'Shelf location management, medicine shelf assignment, and medicines grouped by shelf',
+    },
+    {
       name: 'Sync',
       description: 'Offline mobile SQLite to MySQL delta synchronization',
     },
@@ -1021,6 +1025,240 @@ export const swaggerDocument = {
         },
       },
     },
+    '/api/shelves/medicines': {
+      get: {
+        tags: ['Shelves'],
+        summary: 'List all medicines according to shelf location',
+        description:
+          'Displays all medicines organized by shelf (view="grouped" returns shelves with assigned medicines; view="flat" returns medicines sorted by shelf coordinates).',
+        security: [{ bearerAuth: [] }, {}],
+        parameters: [
+          {
+            in: 'query',
+            name: 'pharmacy_id',
+            required: false,
+            schema: { type: 'integer', minimum: 1 },
+            description: 'Pharmacy ID (required if Bearer JWT token is not sent)',
+            example: 1,
+          },
+          {
+            in: 'query',
+            name: 'shelf_id',
+            required: false,
+            schema: { type: 'integer', minimum: 1 },
+            description: 'Filter by a specific shelf ID',
+          },
+          {
+            in: 'query',
+            name: 'search',
+            required: false,
+            schema: { type: 'string' },
+            description: 'Search by shelf name/number or medicine brand/generic name',
+          },
+          {
+            in: 'query',
+            name: 'view',
+            required: false,
+            schema: { type: 'string', enum: ['grouped', 'flat'], default: 'grouped' },
+          },
+          {
+            in: 'query',
+            name: 'include_unassigned',
+            required: false,
+            schema: { type: 'string', enum: ['true', 'false'], default: 'false' },
+            description: 'Include unassigned_medicines list in grouped view',
+          },
+        ],
+        responses: {
+          '200': { description: 'Medicines organized by shelf retrieved successfully' },
+          '400': { description: 'Missing pharmacy_id or invalid query parameters' },
+          '403': { description: 'Forbidden cross-pharmacy access' },
+        },
+      },
+    },
+    '/api/shelves': {
+      get: {
+        tags: ['Shelves'],
+        summary: 'List shelves and their medicines (alias for GET /api/shelves/medicines)',
+        security: [{ bearerAuth: [] }, {}],
+        parameters: [
+          {
+            in: 'query',
+            name: 'pharmacy_id',
+            required: false,
+            schema: { type: 'integer', minimum: 1 },
+            example: 1,
+          },
+          {
+            in: 'query',
+            name: 'view',
+            required: false,
+            schema: { type: 'string', enum: ['grouped', 'flat'], default: 'grouped' },
+          },
+        ],
+        responses: {
+          '200': { description: 'Shelves retrieved successfully' },
+        },
+      },
+      post: {
+        tags: ['Shelves'],
+        summary: 'Create or update shelf location and assign medicines',
+        description:
+          'Upserts Shelf_Location (by shelf_id or row_number + column_number + shelf_number) and assigns particular medicine(s) to that shelf.',
+        security: [{ bearerAuth: [] }, {}],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/SaveShelfLocationRequest' },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Shelf location saved and medicines assigned' },
+          '400': { description: 'Validation error or shelf capacity exceeded' },
+          '403': { description: 'Forbidden cross-pharmacy access' },
+          '404': { description: 'Pharmacy, shelf, category, or medicine not found' },
+        },
+      },
+    },
+    '/api/shelves/update': {
+      post: {
+        tags: ['Shelves'],
+        summary: 'Update shelf location and assign medicines (alias for POST /api/shelves)',
+        security: [{ bearerAuth: [] }, {}],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/SaveShelfLocationRequest' },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Shelf location updated and medicines assigned' },
+          '400': { description: 'Validation error or shelf capacity exceeded' },
+          '404': { description: 'Resource not found' },
+        },
+      },
+    },
+    '/api/shelves/{shelfId}': {
+      get: {
+        tags: ['Shelves'],
+        summary: 'Get a shelf and its assigned medicines',
+        security: [{ bearerAuth: [] }, {}],
+        parameters: [
+          {
+            in: 'path',
+            name: 'shelfId',
+            required: true,
+            schema: { type: 'integer', minimum: 1 },
+            example: 1,
+          },
+          {
+            in: 'query',
+            name: 'pharmacy_id',
+            required: false,
+            schema: { type: 'integer', minimum: 1 },
+          },
+        ],
+        responses: {
+          '200': { description: 'Shelf details retrieved' },
+          '403': { description: 'Forbidden cross-pharmacy access' },
+          '404': { description: 'Shelf not found' },
+        },
+      },
+      patch: {
+        tags: ['Shelves'],
+        summary: 'Partially update a shelf location by ID',
+        security: [{ bearerAuth: [] }, {}],
+        parameters: [
+          {
+            in: 'path',
+            name: 'shelfId',
+            required: true,
+            schema: { type: 'integer', minimum: 1 },
+            example: 1,
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/SaveShelfLocationRequest' },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Shelf updated successfully' },
+          '400': { description: 'Validation error or capacity exceeded' },
+          '404': { description: 'Shelf not found' },
+          '409': { description: 'Shelf position conflict' },
+        },
+      },
+    },
+    '/api/shelves/{shelfId}/assign': {
+      put: {
+        tags: ['Shelves'],
+        summary: 'Assign particular medicine(s) to a specific shelf',
+        security: [{ bearerAuth: [] }, {}],
+        parameters: [
+          {
+            in: 'path',
+            name: 'shelfId',
+            required: true,
+            schema: { type: 'integer', minimum: 1 },
+            example: 1,
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/AssignMedicinesRequest' },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Medicines assigned to shelf' },
+          '400': { description: 'Validation error or capacity exceeded' },
+          '404': { description: 'Shelf or medicine not found' },
+        },
+      },
+    },
+    '/api/shelves/{shelfId}/medicines/{medId}': {
+      delete: {
+        tags: ['Shelves'],
+        summary: 'Remove a medicine assignment from a shelf',
+        security: [{ bearerAuth: [] }, {}],
+        parameters: [
+          {
+            in: 'path',
+            name: 'shelfId',
+            required: true,
+            schema: { type: 'integer', minimum: 1 },
+            example: 1,
+          },
+          {
+            in: 'path',
+            name: 'medId',
+            required: true,
+            schema: { type: 'integer', minimum: 1 },
+            example: 1,
+          },
+          {
+            in: 'query',
+            name: 'pharmacy_id',
+            required: false,
+            schema: { type: 'integer', minimum: 1 },
+          },
+        ],
+        responses: {
+          '200': { description: 'Medicine unassigned from shelf' },
+          '404': { description: 'Shelf or assignment not found' },
+        },
+      },
+    },
   },
   components: {
     securitySchemes: {
@@ -1031,6 +1269,43 @@ export const swaggerDocument = {
       },
     },
     schemas: {
+      SaveShelfLocationRequest: {
+        type: 'object',
+        required: ['name', 'row_number', 'column_number', 'shelf_number'],
+        properties: {
+          pharmacy_id: { type: 'integer', example: 1, description: 'Optional when using Bearer JWT token' },
+          shelf_id: { type: 'integer', example: 1, description: 'Optional ID to update a specific shelf' },
+          name: { type: 'string', example: 'Pain & Fever Rack', description: 'Shelf name (or shelf_name)' },
+          row_number: { type: 'string', example: '4' },
+          column_number: { type: 'string', example: '3' },
+          shelf_number: { type: 'string', example: 'S2' },
+          category: { type: 'string', nullable: true, example: 'Analgesics & Antipyretics' },
+          capacity: { type: 'integer', nullable: true, example: 50 },
+          medicines: {
+            type: 'array',
+            items: { oneOf: [{ type: 'string' }, { type: 'integer' }, { type: 'object' }] },
+            example: ['Napa', 'Napa Extra'],
+            description: 'Array of medicine names or med_ids to assign',
+          },
+          replace_medicines: {
+            type: 'boolean',
+            default: false,
+            description: 'If true, replaces existing medicines on this shelf with the provided list',
+          },
+        },
+      },
+      AssignMedicinesRequest: {
+        type: 'object',
+        properties: {
+          pharmacy_id: { type: 'integer', example: 1 },
+          medicines: {
+            type: 'array',
+            items: { oneOf: [{ type: 'string' }, { type: 'integer' }, { type: 'object' }] },
+            example: ['Napa', 'Ace'],
+          },
+          replace_medicines: { type: 'boolean', default: false },
+        },
+      },
       BillLineItemRequest: {
         type: 'object',
         required: ['quantity'],

@@ -327,7 +327,47 @@ CREATE TABLE IF NOT EXISTS `Notification` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
--- 17. Offline Sync Compatibility Table
+-- 17. Shelf_Location (Pharmacy-scoped shelf coordinates & metadata)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `Shelf_Location` (
+  `shelf_id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+  `pharmacy_id` BIGINT NOT NULL,
+  `shelf_name` VARCHAR(150) NOT NULL,
+  `row_number` VARCHAR(50) NOT NULL,
+  `column_number` VARCHAR(50) NOT NULL,
+  `shelf_number` VARCHAR(50) NOT NULL,
+  `category_id` BIGINT NULL,
+  `category_name` VARCHAR(100) NULL,
+  `capacity` INT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT `uq_pharmacy_shelf_pos` UNIQUE (`pharmacy_id`, `row_number`, `column_number`, `shelf_number`),
+  CONSTRAINT `chk_shelf_capacity` CHECK (`capacity` IS NULL OR `capacity` >= 0),
+  INDEX `idx_shelf_pharmacy` (`pharmacy_id`),
+  INDEX `idx_shelf_category` (`category_id`),
+  CONSTRAINT `fk_shelf_pharmacy` FOREIGN KEY (`pharmacy_id`) REFERENCES `Pharmacy` (`pharmacy_id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_shelf_category` FOREIGN KEY (`category_id`) REFERENCES `Meds_Category` (`category_id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
+-- 18. Shelf_Medicine (Assigns a medicine to a shelf within a pharmacy)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `Shelf_Medicine` (
+  `shelf_medicine_id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+  `pharmacy_id` BIGINT NOT NULL,
+  `shelf_id` BIGINT NOT NULL,
+  `med_id` BIGINT NOT NULL,
+  `assigned_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT `uq_pharmacy_med_shelf` UNIQUE (`pharmacy_id`, `med_id`),
+  INDEX `idx_shelf_med_shelf` (`shelf_id`),
+  INDEX `idx_shelf_med_med` (`med_id`),
+  CONSTRAINT `fk_shelf_med_pharmacy` FOREIGN KEY (`pharmacy_id`) REFERENCES `Pharmacy` (`pharmacy_id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_shelf_med_shelf` FOREIGN KEY (`shelf_id`) REFERENCES `Shelf_Location` (`shelf_id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_shelf_med_med` FOREIGN KEY (`med_id`) REFERENCES `Meds` (`med_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
+-- 19. Offline Sync Compatibility Table
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `items` (
   `id` VARCHAR(36) PRIMARY KEY,

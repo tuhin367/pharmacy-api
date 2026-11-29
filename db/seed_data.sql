@@ -139,4 +139,32 @@ VALUES
 ON DUPLICATE KEY UPDATE 
   `quantity_available` = VALUES(`quantity_available`);
 
+-- ---------------------------------------------------------------------
+-- 9. Shelf Locations & Medicine Assignments
+-- ---------------------------------------------------------------------
+INSERT INTO `Shelf_Location` (`shelf_id`, `pharmacy_id`, `shelf_name`, `row_number`, `column_number`, `shelf_number`, `category_id`, `category_name`, `capacity`)
+VALUES
+  (1, 1, 'Pain & Fever Rack', '4', '3', 'S2', 1, 'Analgesics & Antipyretics', 50),
+  (2, 1, 'Antibiotics Cabinet', '1', '2', 'S1', 2, 'Antibiotics', 40),
+  (3, 1, 'Allergy & Gastro Rack', '2', '1', 'S3', 3, 'Antihistamines', 30)
+ON DUPLICATE KEY UPDATE
+  `shelf_name` = VALUES(`shelf_name`),
+  `category_id` = VALUES(`category_id`),
+  `category_name` = VALUES(`category_name`),
+  `capacity` = VALUES(`capacity`);
+
+INSERT INTO `Shelf_Medicine` (`pharmacy_id`, `shelf_id`, `med_id`)
+VALUES
+  (1, 1, 1),
+  (1, 1, 2),
+  (1, 1, 3),
+  (1, 1, 4),
+  (1, 2, 5),
+  (1, 2, 6),
+  (1, 2, 7),
+  (1, 3, 8),
+  (1, 3, 10)
+ON DUPLICATE KEY UPDATE
+  `shelf_id` = VALUES(`shelf_id`);
+
 SET FOREIGN_KEY_CHECKS = 1;
