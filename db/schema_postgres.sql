@@ -230,6 +230,19 @@ CREATE TABLE IF NOT EXISTS "Shelf_Medicine" (
     CONSTRAINT uq_pharmacy_med_shelf UNIQUE (pharmacy_id, med_id)
 );
 
+-- 19. Staff_Attendance
+CREATE TABLE IF NOT EXISTS "Staff_Attendance" (
+    attendance_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    pharmacy_id BIGINT NOT NULL REFERENCES "Pharmacy"(pharmacy_id) ON DELETE CASCADE,
+    worker_id BIGINT NOT NULL REFERENCES "Pharmacy_Worker"(worker_id) ON DELETE CASCADE,
+    attendance_date DATE NOT NULL,
+    status VARCHAR(20) NOT NULL CHECK (status IN ('Attend', 'Absent')),
+    marked_by_user_id BIGINT NULL REFERENCES "User"(user_id) ON DELETE SET NULL,
+    notes TEXT NULL,
+    marked_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_worker_attendance_date UNIQUE (worker_id, attendance_date)
+);
+
 -- Performance Indexes
 CREATE INDEX IF NOT EXISTS idx_meds_category ON "Meds"(category_id);
 CREATE INDEX IF NOT EXISTS idx_batch_expiry ON "Med_Batch"(expiry_date);

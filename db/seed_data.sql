@@ -16,7 +16,10 @@ INSERT INTO `User` (`user_id`, `full_name`, `email`, `phone`, `password_hash`, `
 VALUES
   (1, 'Tariqul Islam', 'tariqul@pharmacy.com', '01711000001', '$2b$10$samplehashowner1', 'Active'),
   (2, 'Nusrat Jahan', 'nusrat@pharmacy.com', '01711000002', '$2b$10$samplehashowner2', 'Active'),
-  (5, 'Juniad Ahamad Santo', 'juniad@pharmacy.com', '01711000005', '$2b$10$samplehashstaff1', 'Active')
+  (5, 'Juniad Ahamad Santo', 'juniad@pharmacy.com', '01711000005', '$2b$10$samplehashstaff1', 'Active'),
+  (6, 'Syeed', 'syeed.staff@pharmacy.com', '01711000006', '$2b$10$samplehashstaff2', 'Active'),
+  (7, 'Ali', 'ali.staff@pharmacy.com', '01711000007', '$2b$10$samplehashstaff3', 'Active'),
+  (8, 'Azgar', 'azgar.staff@pharmacy.com', '01711000008', '$2b$10$samplehashstaff4', 'Active')
 ON DUPLICATE KEY UPDATE
   `full_name` = VALUES(`full_name`),
   `email` = VALUES(`email`);
@@ -39,7 +42,10 @@ ON DUPLICATE KEY UPDATE
 -- ---------------------------------------------------------------------
 INSERT INTO `Pharmacy_Worker` (`worker_id`, `user_id`, `pharmacy_id`, `designation`, `joining_date`, `employment_status`)
 VALUES
-  (1, 5, 1, 'Staff', '2025-01-01', 'Active')
+  (1, 5, 1, 'Staff', '2025-01-01', 'Active'),
+  (2, 6, 1, 'Staff', '2025-02-01', 'Active'),
+  (3, 7, 1, 'Staff', '2025-02-15', 'Active'),
+  (4, 8, 1, 'Staff', '2025-03-01', 'Active')
 ON DUPLICATE KEY UPDATE
   `designation` = VALUES(`designation`),
   `employment_status` = VALUES(`employment_status`);

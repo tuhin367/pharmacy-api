@@ -40,6 +40,14 @@ export const swaggerDocument = {
       description: 'Shelf location management, medicine shelf assignment, and medicines grouped by shelf',
     },
     {
+      name: 'Staff',
+      description: 'Pharmacy staff directory and daily Attend / Absent attendance tracking',
+    },
+    {
+      name: 'Reports',
+      description: 'Monthly Sales, Expire Products, Stock, and Demanding Medicine analytics reports',
+    },
+    {
       name: 'Sync',
       description: 'Offline mobile SQLite to MySQL delta synchronization',
     },
@@ -1259,6 +1267,254 @@ export const swaggerDocument = {
         },
       },
     },
+    '/api/staff': {
+      get: {
+        tags: ['Staff'],
+        summary: 'List all staff of a particular pharmacy with attendance status',
+        description:
+          'Returns all staff members of the requested pharmacy along with attendance_status for the chosen date and monthly_attendance_percentage.',
+        security: [{ bearerAuth: [] }, {}],
+        parameters: [
+          {
+            in: 'query',
+            name: 'pharmacy_id',
+            required: false,
+            schema: { type: 'integer', minimum: 1 },
+            description: 'Pharmacy ID (required if Bearer JWT token is not sent)',
+            example: 1,
+          },
+          {
+            in: 'query',
+            name: 'date',
+            required: false,
+            schema: { type: 'string' },
+            description: 'Date in YYYY-MM-DD or MM/DD/YYYY (defaults to today)',
+            example: '2026-11-29',
+          },
+          {
+            in: 'query',
+            name: 'month',
+            required: false,
+            schema: { type: 'string' },
+            description: 'Month in YYYY-MM (defaults to month of date)',
+            example: '2026-11',
+          },
+          {
+            in: 'query',
+            name: 'include_owner',
+            required: false,
+            schema: { type: 'string', enum: ['true', 'false'], default: 'false' },
+          },
+          {
+            in: 'query',
+            name: 'search',
+            required: false,
+            schema: { type: 'string' },
+          },
+        ],
+        responses: {
+          '200': { description: 'Staff list and attendance summary retrieved' },
+          '400': { description: 'Missing pharmacy_id or invalid query parameters' },
+          '403': { description: 'Forbidden cross-pharmacy access' },
+        },
+      },
+    },
+    '/api/staff/{workerId}': {
+      get: {
+        tags: ['Staff'],
+        summary: 'Get staff member details and monthly attendance history',
+        security: [{ bearerAuth: [] }, {}],
+        parameters: [
+          {
+            in: 'path',
+            name: 'workerId',
+            required: true,
+            schema: { type: 'integer', minimum: 1 },
+            example: 2,
+          },
+          {
+            in: 'query',
+            name: 'pharmacy_id',
+            required: false,
+            schema: { type: 'integer', minimum: 1 },
+          },
+          {
+            in: 'query',
+            name: 'month',
+            required: false,
+            schema: { type: 'string' },
+            example: '2026-11',
+          },
+        ],
+        responses: {
+          '200': { description: 'Staff details retrieved' },
+          '403': { description: 'Forbidden cross-pharmacy access' },
+          '404': { description: 'Staff member not found' },
+        },
+      },
+    },
+    '/api/staff/attendance': {
+      post: {
+        tags: ['Staff'],
+        summary: 'Mark staff attendance (Attend or Absent)',
+        security: [{ bearerAuth: [] }, {}],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/MarkAttendanceRequest' },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Attendance recorded successfully' },
+          '400': { description: 'Validation error' },
+          '403': { description: 'Forbidden cross-pharmacy access' },
+          '404': { description: 'Staff member not found' },
+        },
+      },
+    },
+    '/api/staff/{workerId}/attend': {
+      post: {
+        tags: ['Staff'],
+        summary: 'Mark staff member as Attend (one-click Attend button)',
+        security: [{ bearerAuth: [] }, {}],
+        parameters: [
+          {
+            in: 'path',
+            name: 'workerId',
+            required: true,
+            schema: { type: 'integer', minimum: 1 },
+            example: 2,
+          },
+        ],
+        requestBody: {
+          required: false,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/ButtonAttendanceRequest' },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Staff marked as Attend' },
+          '403': { description: 'Forbidden cross-pharmacy access' },
+          '404': { description: 'Staff member not found' },
+        },
+      },
+    },
+    '/api/staff/{workerId}/absent': {
+      post: {
+        tags: ['Staff'],
+        summary: 'Mark staff member as Absent (one-click Absent button)',
+        security: [{ bearerAuth: [] }, {}],
+        parameters: [
+          {
+            in: 'path',
+            name: 'workerId',
+            required: true,
+            schema: { type: 'integer', minimum: 1 },
+            example: 4,
+          },
+        ],
+        requestBody: {
+          required: false,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/ButtonAttendanceRequest' },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Staff marked as Absent' },
+          '403': { description: 'Forbidden cross-pharmacy access' },
+          '404': { description: 'Staff member not found' },
+        },
+      },
+    },
+    '/api/reports/sales': {
+      get: {
+        tags: ['Reports'],
+        summary: 'Monthly Sales Report',
+        description:
+          'Returns total sales, total invoices, avg bill value, total discount, payment method breakdown, and invoice list for a date range or preset.',
+        security: [{ bearerAuth: [] }, {}],
+        parameters: [
+          { in: 'query', name: 'pharmacy_id', required: false, schema: { type: 'integer', minimum: 1 }, example: 1 },
+          { in: 'query', name: 'start_date', required: false, schema: { type: 'string', format: 'date' }, example: '2026-11-01' },
+          { in: 'query', name: 'end_date', required: false, schema: { type: 'string', format: 'date' }, example: '2026-11-29' },
+          { in: 'query', name: 'preset', required: false, schema: { type: 'string', enum: ['this_month', 'last_month', 'last_90_days', 'all_time'] } },
+        ],
+        responses: {
+          '200': { description: 'Sales report generated successfully' },
+          '400': { description: 'Invalid parameters' },
+          '403': { description: 'Forbidden cross-pharmacy access' },
+        },
+      },
+    },
+    '/api/reports/expiring': {
+      get: {
+        tags: ['Reports'],
+        summary: 'Expire Products Report',
+        description:
+          'Returns already expired count, expiring within 30 days count, at-risk stock cost, and expiring batches with days_left and status_label.',
+        security: [{ bearerAuth: [] }, {}],
+        parameters: [
+          { in: 'query', name: 'pharmacy_id', required: false, schema: { type: 'integer', minimum: 1 }, example: 1 },
+          { in: 'query', name: 'start_date', required: false, schema: { type: 'string', format: 'date' } },
+          { in: 'query', name: 'end_date', required: false, schema: { type: 'string', format: 'date' } },
+          { in: 'query', name: 'preset', required: false, schema: { type: 'string', enum: ['next_90_days', 'this_month', 'last_month', 'all_batches'] } },
+          { in: 'query', name: 'include_zero_stock', required: false, schema: { type: 'string', enum: ['true', 'false'], default: 'false' } },
+        ],
+        responses: {
+          '200': { description: 'Expire products report generated successfully' },
+          '400': { description: 'Invalid parameters' },
+          '403': { description: 'Forbidden cross-pharmacy access' },
+        },
+      },
+    },
+    '/api/reports/stock': {
+      get: {
+        tags: ['Reports'],
+        summary: 'Stock Report',
+        description:
+          'Returns total retail value, total units, total SKUs, low stock count, out of stock count, and batch-level stock breakdown.',
+        security: [{ bearerAuth: [] }, {}],
+        parameters: [
+          { in: 'query', name: 'pharmacy_id', required: false, schema: { type: 'integer', minimum: 1 }, example: 1 },
+          { in: 'query', name: 'start_date', required: false, schema: { type: 'string', format: 'date' } },
+          { in: 'query', name: 'end_date', required: false, schema: { type: 'string', format: 'date' } },
+          { in: 'query', name: 'preset', required: false, schema: { type: 'string', enum: ['this_month', 'last_month', 'last_90_days', 'all_time'] } },
+          { in: 'query', name: 'low_stock_threshold', required: false, schema: { type: 'integer', minimum: 0, default: 5 } },
+        ],
+        responses: {
+          '200': { description: 'Stock report generated successfully' },
+          '400': { description: 'Invalid parameters' },
+          '403': { description: 'Forbidden cross-pharmacy access' },
+        },
+      },
+    },
+    '/api/reports/demanding-medicines': {
+      get: {
+        tags: ['Reports'],
+        summary: 'Demanding Medicine Report',
+        description:
+          'Compares current period vs previous period medicine unit sales, revenue, stock left, and trend_badge (New Demand, Rising, Declining, Steady).',
+        security: [{ bearerAuth: [] }, {}],
+        parameters: [
+          { in: 'query', name: 'pharmacy_id', required: false, schema: { type: 'integer', minimum: 1 }, example: 1 },
+          { in: 'query', name: 'start_date', required: false, schema: { type: 'string', format: 'date' }, example: '2026-11-01' },
+          { in: 'query', name: 'end_date', required: false, schema: { type: 'string', format: 'date' }, example: '2026-11-29' },
+          { in: 'query', name: 'preset', required: false, schema: { type: 'string', enum: ['this_month', 'last_month', 'last_90_days', 'all_time'] } },
+          { in: 'query', name: 'limit', required: false, schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
+        ],
+        responses: {
+          '200': { description: 'Demanding medicine report generated successfully' },
+          '400': { description: 'Invalid parameters' },
+          '403': { description: 'Forbidden cross-pharmacy access' },
+        },
+      },
+    },
   },
   components: {
     securitySchemes: {
@@ -1269,6 +1525,25 @@ export const swaggerDocument = {
       },
     },
     schemas: {
+      MarkAttendanceRequest: {
+        type: 'object',
+        required: ['worker_id', 'status'],
+        properties: {
+          pharmacy_id: { type: 'integer', example: 1, description: 'Optional when using Bearer JWT token' },
+          worker_id: { type: 'integer', example: 2 },
+          status: { type: 'string', enum: ['Attend', 'Absent'], example: 'Attend' },
+          date: { type: 'string', example: '2026-11-29', description: 'YYYY-MM-DD or MM/DD/YYYY' },
+          notes: { type: 'string', nullable: true, example: 'On time' },
+        },
+      },
+      ButtonAttendanceRequest: {
+        type: 'object',
+        properties: {
+          pharmacy_id: { type: 'integer', example: 1, description: 'Optional when using Bearer JWT token' },
+          date: { type: 'string', example: '2026-11-29', description: 'YYYY-MM-DD or MM/DD/YYYY' },
+          notes: { type: 'string', nullable: true },
+        },
+      },
       SaveShelfLocationRequest: {
         type: 'object',
         required: ['name', 'row_number', 'column_number', 'shelf_number'],

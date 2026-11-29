@@ -5,6 +5,8 @@ import inventoryRoutes from './inventory.routes';
 import supplierRoutes from './supplier.routes';
 import billRoutes from './bill.routes';
 import shelfRoutes from './shelf.routes';
+import staffRoutes from './staff.routes';
+import reportRoutes from './report.routes';
 import syncRoutes from './sync.routes';
 import systemRoutes from './system.routes';
 import { medicineController } from '../controllers/medicine.controller';
@@ -28,6 +30,12 @@ apiRouter.use('/bills', billRoutes);
 
 // Shelf locations & medicines organized by shelf
 apiRouter.use('/shelves', shelfRoutes);
+
+// Pharmacy staff list & daily attendance
+apiRouter.use('/staff', staffRoutes);
+
+// Analytics & Reports (Sales, Expiring, Stock, Demanding Medicines)
+apiRouter.use('/reports', reportRoutes);
 
 // Direct universal search alias: GET /api/search?q=...
 apiRouter.get('/search', medicineController.searchMedicines.bind(medicineController));

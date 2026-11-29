@@ -367,7 +367,28 @@ CREATE TABLE IF NOT EXISTS `Shelf_Medicine` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
--- 19. Offline Sync Compatibility Table
+-- 19. Staff_Attendance (Daily Attend / Absent records per Pharmacy_Worker)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `Staff_Attendance` (
+  `attendance_id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+  `pharmacy_id` BIGINT NOT NULL,
+  `worker_id` BIGINT NOT NULL,
+  `attendance_date` DATE NOT NULL,
+  `status` VARCHAR(20) NOT NULL,
+  `marked_by_user_id` BIGINT NULL,
+  `notes` TEXT NULL,
+  `marked_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT `uq_worker_attendance_date` UNIQUE (`worker_id`, `attendance_date`),
+  CONSTRAINT `chk_attendance_status` CHECK (`status` IN ('Attend', 'Absent')),
+  INDEX `idx_attendance_pharmacy_date` (`pharmacy_id`, `attendance_date`),
+  INDEX `idx_attendance_worker` (`worker_id`),
+  CONSTRAINT `fk_attendance_pharmacy` FOREIGN KEY (`pharmacy_id`) REFERENCES `Pharmacy` (`pharmacy_id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_attendance_worker` FOREIGN KEY (`worker_id`) REFERENCES `Pharmacy_Worker` (`worker_id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_attendance_marked_by` FOREIGN KEY (`marked_by_user_id`) REFERENCES `User` (`user_id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
+-- 20. Offline Sync Compatibility Table
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `items` (
   `id` VARCHAR(36) PRIMARY KEY,
