@@ -57,6 +57,7 @@ initializeApp().then(() => {
     console.log(`Shelf Location:    GET/POST http://localhost:${ENV.PORT}/api/shelves/medicines`);
     console.log(`Staff Attendance:  GET/POST http://localhost:${ENV.PORT}/api/staff`);
     console.log(`Reports API:       GET http://localhost:${ENV.PORT}/api/reports/sales|expiring|stock|demanding-medicines`);
+    console.log(`Pharmacies API:    GET http://localhost:${ENV.PORT}/api/pharmacies/search?q=... | /nearby`);
     console.log(`Universal Search:  http://localhost:${ENV.PORT}/api/search?q=napa`);
     console.log(`MySQL Database:    ${ENV.DB_HOST}:${ENV.DB_PORT} (DB: ${ENV.DB_NAME})`);
     console.log(`======================================================\n`);

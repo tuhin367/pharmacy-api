@@ -48,6 +48,10 @@ export const swaggerDocument = {
       description: 'Monthly Sales, Expire Products, Stock, and Demanding Medicine analytics reports',
     },
     {
+      name: 'Pharmacies',
+      description: 'Search pharmacy shop names and find nearby pharmacies by GPS coordinates or location match',
+    },
+    {
       name: 'Sync',
       description: 'Offline mobile SQLite to MySQL delta synchronization',
     },
@@ -1512,6 +1516,74 @@ export const swaggerDocument = {
           '200': { description: 'Demanding medicine report generated successfully' },
           '400': { description: 'Invalid parameters' },
           '403': { description: 'Forbidden cross-pharmacy access' },
+        },
+      },
+    },
+    '/api/pharmacies/search': {
+      get: {
+        tags: ['Pharmacies'],
+        summary: 'Search pharmacies by shop name',
+        description:
+          'Searches registered pharmacy shops by name (exact and prefix matches ranked first), with optional distance calculation when user coordinates are provided.',
+        parameters: [
+          { in: 'query', name: 'q', required: true, schema: { type: 'string' }, example: 'Central', description: 'Shop/pharmacy name query (aliases: name, shop_name, pharmacy_name)' },
+          { in: 'query', name: 'latitude', required: false, schema: { type: 'number', minimum: -90, maximum: 90 }, example: 23.7465 },
+          { in: 'query', name: 'longitude', required: false, schema: { type: 'number', minimum: -180, maximum: 180 }, example: 90.376 },
+          { in: 'query', name: 'status', required: false, schema: { type: 'string', enum: ['Active', 'Inactive', 'All'], default: 'Active' } },
+          { in: 'query', name: 'limit', required: false, schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
+        ],
+        responses: {
+          '200': { description: 'Matching pharmacies returned' },
+          '400': { description: 'Missing or invalid search parameters' },
+        },
+      },
+    },
+    '/api/pharmacies/nearby': {
+      get: {
+        tags: ['Pharmacies'],
+        summary: 'Get nearby pharmacies by GPS coordinates or location match',
+        description:
+          'Matches user GPS coordinates (latitude/longitude or lat/lng) against pharmacy coordinates using the Haversine distance formula within radius_km, or matches user address/location text (or signed-in Customer default_address) against pharmacy addresses.',
+        security: [{ bearerAuth: [] }, {}],
+        parameters: [
+          { in: 'query', name: 'latitude', required: false, schema: { type: 'number', minimum: -90, maximum: 90 }, example: 23.7465, description: 'User latitude (alias: lat)' },
+          { in: 'query', name: 'longitude', required: false, schema: { type: 'number', minimum: -180, maximum: 180 }, example: 90.376, description: 'User longitude (alias: lng, lon)' },
+          { in: 'query', name: 'radius_km', required: false, schema: { type: 'number', minimum: 0.1, maximum: 500, default: 10 }, example: 5 },
+          { in: 'query', name: 'location', required: false, schema: { type: 'string' }, example: 'Dhanmondi, Dhaka', description: 'User address/area text when GPS coordinates are omitted (aliases: address, user_location, area, city)' },
+          { in: 'query', name: 'status', required: false, schema: { type: 'string', enum: ['Active', 'Inactive', 'All'], default: 'Active' } },
+          { in: 'query', name: 'limit', required: false, schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
+        ],
+        responses: {
+          '200': { description: 'Nearby pharmacies ordered by distance_km or location match score' },
+          '400': { description: 'Missing or invalid user location parameters' },
+        },
+      },
+    },
+    '/api/pharmacies': {
+      get: {
+        tags: ['Pharmacies'],
+        summary: 'List pharmacies',
+        parameters: [
+          { in: 'query', name: 'q', required: false, schema: { type: 'string' }, description: 'Optional shop name filter' },
+          { in: 'query', name: 'status', required: false, schema: { type: 'string', enum: ['Active', 'Inactive', 'All'], default: 'Active' } },
+          { in: 'query', name: 'limit', required: false, schema: { type: 'integer', minimum: 1, maximum: 100, default: 50 } },
+        ],
+        responses: {
+          '200': { description: 'Pharmacy directory retrieved successfully' },
+        },
+      },
+    },
+    '/api/pharmacies/{pharmacyId}': {
+      get: {
+        tags: ['Pharmacies'],
+        summary: 'Get pharmacy shop details',
+        parameters: [
+          { in: 'path', name: 'pharmacyId', required: true, schema: { type: 'integer', minimum: 1 }, example: 1 },
+        ],
+        responses: {
+          '200': { description: 'Pharmacy details returned' },
+          '400': { description: 'Invalid pharmacyId' },
+          '404': { description: 'Pharmacy not found' },
         },
       },
     },
